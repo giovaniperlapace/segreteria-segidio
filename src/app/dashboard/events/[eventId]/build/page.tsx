@@ -1,3 +1,5 @@
+import { proposalNotice } from "@/lib/email/proposal-notice";
+import { appAbsoluteUrl } from "@/lib/email/public-response-links";
 import { candidateSortKey } from "@/lib/exports/candidate-sort";
 import { addCandidateCountries, loadAllCandidates, loadCandidateIds, candidateSearchArgs, ids, one, matchMode, type SearchParams } from "@/lib/exports/candidates";
 import Link from "next/link";
@@ -57,7 +59,7 @@ export default async function BuildEventInvitationsPage({
   params: Promise<{ eventId: string }>;
   searchParams?: Promise<SearchParams>;
 }) {
-  await requireManager();
+  const manager = await requireManager();
   const eventId = Number((await params).eventId);
   if (!Number.isSafeInteger(eventId) || eventId <= 0) notFound();
 
@@ -110,7 +112,7 @@ export default async function BuildEventInvitationsPage({
       .is("deleted_at", null)
       .order("active", { ascending: false })
       .order("full_name"),
-    supabase.from("profiles").select("id,full_name")
+    supabase.from("profiles").select("id,full_name,first_name,email")
       .eq("role", AUTHORIZER_DB_ROLE).eq("active", true).order("full_name"),
     supabase.from("events").select("id,title,starts_at").neq("id", eventId).order("starts_at", { ascending: false }).limit(600),
     supabase
@@ -122,6 +124,7 @@ export default async function BuildEventInvitationsPage({
 
   if (eventResult.error) throw eventResult.error;
   if (!eventResult.data) notFound();
+  const proposalEvent = eventResult.data;
   for (const result of [candidatesResult, groupsResult, referencesResult, authorizersResult, eventsResult, approvedProposalsResult]) {
     if (result.error) throw result.error;
   }
@@ -312,7 +315,12 @@ export default async function BuildEventInvitationsPage({
           candidates={candidates}
           exportQuery={pageHref(1).slice(1)}
           authorizers={(authorizersResult.data ?? []).map((profile) => ({
-            id: String(profile.id), name: String(profile.full_name),
+            id: String(profile.id), name: String(profile.full_name), email: profile.email,
+            ...proposalNotice(
+              profile.first_name || profile.full_name, manager.full_name,
+              proposalEvent.title, proposalEvent.starts_at,
+              appAbsoluteUrl(`/dashboard/proposals/${eventId}`),
+            ),
           }))}
           approvedProposalCount={approvedProposalsResult.count ?? 0}
         />

@@ -4,7 +4,7 @@ import { CandidateSortHeaders } from "./candidate-sort-headers";
 import { CandidatePagination, type CandidatePaginationProps } from "./candidate-pagination";
 import { PartSelection } from "@/components/events/event-parts-fields";
 import type { EventPart } from "@/lib/invitations/event-parts";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   addApprovedProposalsAction,
   bulkAddInvitationsAction,
@@ -27,6 +27,9 @@ export type CandidateContact = {
 };
 
 type AuthorizerOption = {
+  email: string | null;
+  subject: string;
+  body: string;
   id: string;
   name: string;
 };
@@ -56,6 +59,8 @@ export function BuildSelection({
   exportQuery: string;
   pagination: CandidatePaginationProps;
 }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [recipients, setRecipients] = useState<string[]>([]);
   const [selected, setSelected] = useState<Set<number>>(new Set());
   function clearSubmittedContacts(formData: FormData) {
     const submitted = formData.getAll("contactIds").map(Number);
@@ -72,8 +77,12 @@ export function BuildSelection({
     return result;
   });
   const [proposalState, proposalAction, proposalPending] = useArchiveAction(async (previous, formData) => {
+    dialog.current?.close();
     const result = await bulkCreateProposalsAction(previous, formData);
-    if (result.status === "success") clearSubmittedContacts(formData);
+    if (result.status === "success") {
+      clearSubmittedContacts(formData);
+      setRecipients([]);
+    }
     return result;
   });
   const [approvedState, approvedAction, approvedPending] = useArchiveAction(addApprovedProposalsAction);
@@ -245,14 +254,16 @@ export function BuildSelection({
           <ActionMessage state={inviteState} />
         </form>
 
-        <form action={proposalAction} className="space-y-3 rounded-2xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
+        <form action={proposalAction} onSubmit={(event) => {
+          if (!dialog.current?.open) event.preventDefault();
+        }} className="space-y-3 rounded-2xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
           <input type="hidden" name="eventId" value={eventId} />
 
           <SelectedContactInputs selectedIds={selectedIds} />
           <h2 className="text-lg font-semibold text-[#1b3272]">Proposte agli autorizzatori</h2>
           <p className="text-sm text-slate-600">
             Se assegni un nominativo a più autorizzatori, vale la prima decisione salvata per questo evento.
-            Il nominativo scompare dalle altre liste di valutazione. Non vengono inviate email.
+            Il nominativo scompare dalle altre liste di valutazione. Prima dell’invio puoi modificare l’email per ciascun autorizzatore. Solo chi riceve nuove proposte sarà avvisato.
           </p>
           <fieldset className="text-sm font-medium text-slate-700">
             <legend>Autorizzatori</legend>
@@ -266,9 +277,14 @@ export function BuildSelection({
                     type="checkbox"
                     name="authorizerIds"
                     value={authorizer.id}
+                    checked={recipients.includes(authorizer.id)}
+                    disabled={!authorizer.email}
+                    onChange={(e) => setRecipients(e.target.checked
+                      ? [...recipients, authorizer.id]
+                      : recipients.filter(id => id !== authorizer.id))}
                     className="h-4 w-4 accent-[#1b3272]"
                   />
-                  <span>{authorizer.name}</span>
+                  <span>{authorizer.name}{!authorizer.email && " (email mancante)"}</span>
                 </label>
               ))}
             </div>
@@ -283,7 +299,33 @@ export function BuildSelection({
             <textarea name="managerNote" rows={2} className={inputClass} />
           </label>
           {authorizers.length > 0 ? (
-            <SubmitButton pending={proposalPending}>Invia per approvazione ({selectedIds.length})</SubmitButton>
+            <div>
+              <button type="button" disabled={!selectedIds.length || !recipients.length}
+                className="rounded-xl bg-[#1b3272] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+                onClick={() => dialog.current?.showModal()}>
+                Invia per approvazione ({selectedIds.length})
+              </button>
+              <dialog ref={dialog} aria-labelledby="notice-title"
+                className="m-auto max-h-[90dvh] w-[min(42rem,94vw)] rounded-2xl p-5 text-slate-800 shadow-xl backdrop:bg-black/40">
+                <h2 id="notice-title" className="text-xl font-semibold text-[#1b3272]">Invia proposta di invito</h2>
+                <p className="mt-1 text-sm">Nominativi selezionati: {selectedIds.length}. Ogni destinatario riceverà un’email separata.</p>
+                {authorizers.filter(a => recipients.includes(a.id)).map(a => (
+                  <fieldset key={a.id} className="mt-5 space-y-3 text-sm">
+                    <legend className="font-semibold break-all">{a.name} · {a.email}</legend>
+                    <label className="block">Oggetto
+                      <input name={`subject-${a.id}`} defaultValue={a.subject} required maxLength={500} className={inputClass} />
+                    </label>
+                    <label className="block">Messaggio
+                      <textarea name={`body-${a.id}`} defaultValue={a.body} required maxLength={10000} rows={13} className={inputClass} />
+                    </label>
+                  </fieldset>
+                ))}
+                <div className="sticky bottom-0 flex justify-end gap-4 bg-white py-3">
+                  <button type="button" onClick={() => dialog.current?.close()}>Annulla</button>
+                  <SubmitButton pending={proposalPending}>Invia</SubmitButton>
+                </div>
+              </dialog>
+            </div>
           ) : null}
           <ActionMessage state={proposalState} />
         </form>

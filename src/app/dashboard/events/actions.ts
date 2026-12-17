@@ -2,7 +2,8 @@
 
 import { parseEventParts, parsePartResponses, type EventPart } from "@/lib/invitations/event-parts";
 import { revalidatePath } from "next/cache";
-import { requireManager } from "@/lib/auth/profile";
+import { sendTransactionalEmail } from "@/lib/email/postmark";
+import { AUTHORIZER_DB_ROLE, requireManager } from "@/lib/auth/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -403,27 +404,63 @@ export async function bulkCreateProposalsAction(
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { data: inserted, error } = await supabase.rpc("assign_invitation_proposals", {
-      p_event_id: eventId,
-      p_contacts: contactIds,
-      p_authorizers: authorizerIds,
-      p_note: optionalText(formData, "managerNote"),
-    });
-    if (error?.message === "INVALID_AUTHORIZER" || error?.code === "22P02") {
-      return { status: "error", message: "Scegli solo autorizzatori attivi. Aggiorna la pagina e riprova." };
-    }
-    if (error?.message === "INVALID_CANDIDATES") {
-      return { status: "error", message: "Elenco cambiato. Aggiorna i contatti prima di inviare le proposte." };
-    }
+    const { data, error } = await supabase.from("profiles").select("id,full_name,email")
+      .in("id", authorizerIds).eq("active", true).eq("role", AUTHORIZER_DB_ROLE);
     if (error) throw error;
-    const duplicates = contactIds.length * authorizerIds.length - inserted;
+    if (data.length !== authorizerIds.length || data.some(a => !a.email?.trim())) {
+      return { status: "error", message: "Verifica che gli autorizzatori siano attivi e abbiano un indirizzo email." };
+    }
+    const notices = data.map(a => ({
+      id: a.id, name: a.full_name, to: a.email.trim(),
+      subject: text(formData, `subject-${a.id}`),
+      body: text(formData, `body-${a.id}`),
+    }));
+    if (notices.some(n => !n.subject || n.subject.length > 500 || /[\r\n]/.test(n.subject)
+      || !n.body || n.body.length > 10000)) {
+      return { status: "error", message: "Controlla oggetto e messaggio per ogni autorizzatore." };
+    }
+
+    // The RPC returns a count only. Scope it to one account to skip duplicate notifications.
+    const results = await Promise.allSettled(notices.map(async notice => {
+      const result = await supabase.rpc("assign_invitation_proposals", {
+        p_event_id: eventId,
+        p_contacts: contactIds,
+        p_authorizers: [notice.id],
+        p_note: optionalText(formData, "managerNote"),
+      });
+      if (result.error) throw result.error;
+      if (!result.data) return { count: 0, sent: false };
+      try {
+        await sendTransactionalEmail({ to: notice.to, subject: notice.subject, text: notice.body });
+        return { count: Number(result.data), sent: true };
+      } catch {
+        return { count: Number(result.data), sent: false };
+      }
+    }));
+    let inserted = 0, sent = 0;
+    const failed: string[] = [];
+    const unconfirmed: string[] = [];
+    results.forEach((result, index) => {
+      if (result.status === "rejected") {
+        failed.push(notices[index].name);
+      } else {
+        inserted += result.value.count;
+        if (result.value.sent) sent++;
+        else if (result.value.count) unconfirmed.push(notices[index].name);
+      }
+    });
+    const duplicates = contactIds.length * (notices.length - failed.length) - inserted;
     revalidatePath("/dashboard");
     revalidatePath(`/dashboard/events/${eventId}`);
     revalidatePath(`/dashboard/events/${eventId}/build`);
     revalidatePath("/dashboard/proposals");
     return {
-      status: "success",
-      message: `Nuove proposte assegnate: ${inserted}. Già assegnate o decise: ${duplicates}.`,
+      status: failed.length || unconfirmed.length ? "error" : "success",
+      message: [
+        `Nuove proposte assegnate: ${inserted}. Già assegnate o decise: ${duplicates}. Email accettate: ${sent}.`,
+        failed.length && `Assegnazione non confermata per ${failed.join(", ")}. Aggiorna la lista e verifica i nominativi.`,
+        unconfirmed.length && `Proposte salvate, invio email non confermato per ${unconfirmed.join(", ")}. Avvisa direttamente gli interessati.`,
+      ].filter(Boolean).join(" "),
     };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };

@@ -501,7 +501,7 @@ Su richiesta dell’utente, il provider della Milestone 15 passa da Gmail SMTP a
 
 ## Aggiornamento 2026-12-17 — Autorizzatori delle proposte di invito
 
-Il referente resta un dato della rubrica. Il manager sceglie uno o più account con ruolo **Autorizzatore** in **Costruisci lista con filtri**. Ogni account riceve tutti i nominativi selezionati nella sezione **Proposte di invito**, anche senza alcun collegamento alla rubrica. L’assegnazione non invia email e non modifica i referenti dei contatti.
+Il referente resta un dato della rubrica. Il manager sceglie uno o più account con ruolo **Autorizzatore** in **Costruisci lista con filtri**. Ogni account riceve tutti i nominativi selezionati nella sezione **Proposte di invito**, anche senza alcun collegamento alla rubrica. Il manager può modificare oggetto e testo prima di confermare con **Invia**. Ogni autorizzatore con nuove assegnazioni riceve una sola email per operazione. I referenti dei contatti restano invariati.
 
 L’autorizzatore può approvare o escludere singoli nominativi, un sottoinsieme o l’intera selezione di un evento, con una nota facoltativa. Le proposte non selezionate restano in attesa. Per ciascuna coppia evento e contatto prevale la prima decisione salvata, sia per l’approvazione sia per l’esclusione. Negli eventi compositi vale l’intera selezione delle parti. Le altre assegnazioni restano nello storico e spariscono dalle valutazioni aperte. Solo i nominativi approvati sono importabili. Il manager conferma con **Trasforma in inviti**. L’invio delle email resta separato.
 

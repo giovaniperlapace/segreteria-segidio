@@ -43,7 +43,8 @@ export async function requireProfile(): Promise<AppProfile> {
     .maybeSingle();
 
   const role = appRoleFromDatabase(profile?.role);
-  if (!profile || !profile.active || !role) {
+  if (!profile || !profile.active || !role ||
+      !user.email || profile.email?.toLowerCase() !== user.email.toLowerCase()) {
     redirect("/login?error=access");
   }
 

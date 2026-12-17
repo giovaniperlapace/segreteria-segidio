@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { AUTHORIZER_DB_ROLE, isAppRole, requireManager, type AppRole } from "@/lib/auth/profile";
-import { findAuthUserByEmail } from "@/lib/auth/admin";
+import { provisionInvitedUser } from "@/lib/auth/admin";
+import { inviteUser } from "@/lib/auth/account";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 export type UserActionState = {
@@ -29,6 +30,9 @@ function friendlyError(error: unknown) {
         ? String(error.message)
         : String(error);
 
+  if (message.includes("AUTH_USER_CONFLICT")) {
+    return "Esiste già un account di autenticazione con questo indirizzo. Verifica l’identità prima di autorizzarlo.";
+  }
   if (message.includes("LAST_ACTIVE_MANAGER")) {
     return "Non puoi disattivare o cambiare ruolo all'ultimo manager attivo.";
   }
@@ -109,15 +113,7 @@ export async function createUserAction(
       };
     }
 
-    let authUser = await findAuthUserByEmail(email);
-    if (!authUser) {
-      const { data, error } = await service.auth.admin.createUser({
-        email,
-        email_confirm: true,
-      });
-      if (error) throw error;
-      authUser = data.user;
-    }
+    const authUser = await provisionInvitedUser(email);
 
     await manageProfile({
       actorProfileId: manager.id,
@@ -132,12 +128,8 @@ export async function createUserAction(
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/users");
-    return {
-      status: "success",
-      message: `${[firstName, lastName].filter(Boolean).join(" ")} e' ora autorizzato come ${
-        role === "manager" ? "manager" : "autorizzatore"
-      }.`,
-    };
+    const invitation = await inviteUser(authUser.id);
+    return { ...invitation, message: `Utente creato. ${invitation.message}` };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
   }
@@ -190,4 +182,12 @@ export async function updateUserAction(
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
   }
+}
+
+export async function resendInviteAction(
+  _previousState: UserActionState,
+  formData: FormData,
+): Promise<UserActionState> {
+  await requireManager();
+  return inviteUser(getRequiredString(formData, "profileId"));
 }

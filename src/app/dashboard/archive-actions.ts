@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { AUTHORIZER_DB_ROLE, requireManager, requireProfile } from "@/lib/auth/profile";
-import { findAuthUserByEmail } from "@/lib/auth/admin";
+import { provisionInvitedUser } from "@/lib/auth/admin";
+import { inviteUser } from "@/lib/auth/account";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -101,6 +102,9 @@ function friendlyError(error: unknown) {
         ? String(error.message)
         : String(error);
 
+  if (message.includes("AUTH_USER_CONFLICT")) {
+    return "Esiste già un account di autenticazione con questo indirizzo. Verifica l’identità prima di autorizzarlo.";
+  }
   if (message.includes("groups_active_name_unique_idx")) {
     return "Esiste gia' un gruppo attivo con questo nome.";
   }
@@ -1090,19 +1094,7 @@ export async function convertReferenceToUserAction(
       };
     }
 
-    let targetProfileId = existingProfile?.id ?? null;
-    if (!targetProfileId) {
-      let authUser = await findAuthUserByEmail(email);
-      if (!authUser) {
-        const { data, error } = await service.auth.admin.createUser({
-          email,
-          email_confirm: true,
-        });
-        if (error) throw error;
-        authUser = data.user;
-      }
-      targetProfileId = authUser.id;
-    }
+    const targetProfileId = existingProfile?.id ?? (await provisionInvitedUser(email)).id;
 
     const { error } = await service.rpc("admin_manage_profile", {
       actor_profile_id: manager.id,
@@ -1123,12 +1115,11 @@ export async function convertReferenceToUserAction(
     revalidatePath("/dashboard/references");
     revalidatePath("/dashboard/contacts");
 
-    return {
-      status: "success",
-      message: existingProfile
-        ? `${fullName} è stato collegato all’autorizzatore esistente.`
-        : `${fullName} è ora un autorizzatore e può accedere ai contatti assegnati.`,
-    };
+    if (existingProfile) {
+      return { status: "success", message: `${fullName} è stato collegato all’autorizzatore esistente.` };
+    }
+    const invitation = await inviteUser(targetProfileId);
+    return { ...invitation, message: `Autorizzatore creato. ${invitation.message}` };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
   }

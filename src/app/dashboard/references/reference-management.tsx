@@ -326,7 +326,7 @@ function ReferenceRow({
                           <span>Conversione...</span>
                         </>
                       ) : (
-                        "Collega un autorizzatore"
+                        "Collega un autorizzatore e invitalo se nuovo"
                       )}
                     </button>
                   )}

@@ -12,6 +12,7 @@ import {
 import { INTERACTION_FINISHED_EVENT } from "@/app/pending-interaction-feedback";
 import {
   createUserAction,
+  resendInviteAction,
   updateUserAction,
   type UserActionState,
 } from "./actions";
@@ -20,6 +21,7 @@ const INITIAL_STATE: UserActionState = { status: "idle", message: "" };
 
 type ManagedUser = {
   id: string;
+  method: "legacy" | "pending" | "setting_password" | "password" | "google";
   first_name: string;
   last_name: string;
   email: string;
@@ -174,7 +176,7 @@ function CreateUserForm() {
         </span>
       </label>
       <div className="flex flex-wrap items-center gap-3">
-        <SubmitButton pending={pending}>Crea utente autorizzato</SubmitButton>
+        <SubmitButton pending={pending}>Crea utente e invia invito</SubmitButton>
         <ActionMessage state={state} />
       </div>
     </form>
@@ -193,6 +195,7 @@ function UserEditor({
     user.receives_response_notifications,
   );
   const [state, action, pending] = useActionState(updateUserAction, INITIAL_STATE);
+  const [invitation, resend, sending] = useActionState(resendInviteAction, INITIAL_STATE);
   const formId = `user-${user.id}`;
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -233,7 +236,20 @@ function UserEditor({
             className="min-w-32 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 placeholder:text-slate-400 focus:border-[#d43c2f] focus:outline-none focus:ring-2 focus:ring-[#d43c2f]/20"
           />
         </td>
-        <td className="px-4 py-3 text-slate-600">{user.email}</td>
+        <td className="px-4 py-3 text-slate-600">
+          {user.email}
+          {user.method === "google" || user.method === "password" ? (
+            <p className="mt-1 text-xs">{user.method === "google" ? "Solo Google" : "Password impostata"}</p>
+          ) : user.active && (
+            <form action={resend} className="mt-1">
+              <input type="hidden" name="profileId" value={user.id} />
+              <button disabled={sending} className="text-xs font-semibold text-[#1b3272] hover:underline disabled:opacity-60">
+                {sending ? "Invio…" : user.method === "pending" ? "Reinvia invito" : "Invia invito"}
+              </button>
+              <ActionMessage state={invitation} />
+            </form>
+          )}
+        </td>
         <td className="px-4 py-3">
           <select
             form={formId}

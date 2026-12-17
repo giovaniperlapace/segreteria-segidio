@@ -9,7 +9,7 @@ export default async function UsersPage() {
 
   const { data: profiles, error: profilesError } = await service
     .from("profiles")
-    .select("id,first_name,last_name,email,role,active,receives_response_notifications")
+    .select("id,first_name,last_name,email,role,active,receives_response_notifications,account_access(method)")
     .order("active", { ascending: false })
     .order("last_name")
     .order("first_name");
@@ -50,6 +50,8 @@ export default async function UsersPage() {
               active: profile.active,
               role,
               receives_response_notifications: profile.receives_response_notifications,
+              method: (Array.isArray(profile.account_access)
+                ? profile.account_access[0] : profile.account_access)?.method ?? "legacy",
               email: profile.email ?? "",
             };
           })}

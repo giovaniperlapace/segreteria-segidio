@@ -32,3 +32,20 @@ export async function findAuthUserByEmail(email: string): Promise<User | null> {
   }
 }
 
+// Never grant a role to an unrelated self-registered Auth record with a pre-set password.
+export async function provisionInvitedUser(email: string) {
+  const existing = await findAuthUserByEmail(email);
+  if (existing) {
+    if (!existing.app_metadata.segidio_invited || existing.last_sign_in_at) {
+      throw new Error("AUTH_USER_CONFLICT");
+    }
+    return existing;
+  }
+  const { data, error } = await createSupabaseServiceClient().auth.admin.createUser({
+    email,
+    email_confirm: true,
+    app_metadata: { segidio_invited: true },
+  });
+  if (error) throw error;
+  return data.user;
+}

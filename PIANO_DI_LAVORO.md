@@ -1,5 +1,7 @@
 # Piano di lavoro - Segreteria Segidio
 
+> Dal 17 dicembre 2026 i ruoli applicativi sono **Manager** e **Autorizzatore**. Il **referente** è un dato della rubrica associato ai contatti e non ha un account applicativo. Questa decisione sostituisce le precedenti indicazioni sui ruoli.
+
 ## 1. Premessa e metodo di lavoro
 
 Questa prima fase serve a trasformare le trascrizioni vocali in una direzione di sviluppo ordinata. L'applicazione dovra' sostituire un sistema oggi molto manuale, quindi il metodo migliore e' procedere per milestone piccole, verificabili e reversibili, evitando di costruire subito tutte le funzioni avanzate.
@@ -29,11 +31,11 @@ Le Milestone 1-14 sono completate. L'MVP e' gia' in produzione su `https://archi
 
 ## 2. Sintesi della visione dell'app
 
-Segreteria Segidio e' una web app per gestire eventi, contatti istituzionali, inviti, risposte e liste operative. L'obiettivo e' ridurre il lavoro manuale oggi necessario per selezionare invitati, verificare liste con i riferimenti interni, inviare comunicazioni, registrare risposte e ricostruire lo storico di partecipazioni e modifiche.
+Segreteria Segidio e' una web app per gestire eventi, contatti istituzionali, inviti, risposte e liste operative. L'obiettivo e' ridurre il lavoro manuale oggi necessario per selezionare invitati, verificare liste con gli autorizzatori, inviare comunicazioni, registrare risposte e ricostruire lo storico di partecipazioni e modifiche.
 
 La visione centrale e' avere un archivio contatti interrogabile in modo flessibile: per gruppo, per riferimento interno, per evento passato, per stato di invito, per risposta, per partecipazione effettiva e per dati mancanti. L'app deve permettere al manager di creare eventi, generare liste di invitati tramite filtri combinati, gestire inviti e risposte, produrre stampe/export e mantenere lo storico dei contatti.
 
-Nel tempo l'app dovra' supportare email con link di risposta, workflow di conferma da parte dei riferimenti interni, segmenti di evento, QR code/check-in, alert intelligenti e reportistica piu' avanzata.
+Nel tempo l'app dovra' supportare email con link di risposta, workflow di conferma da parte degli autorizzatori, segmenti di evento, QR code/check-in, alert intelligenti e reportistica piu' avanzata.
 
 ## 3. Glossario dei concetti
 
@@ -42,13 +44,14 @@ Nel tempo l'app dovra' supportare email con link di risposta, workflow di confer
 - **Carica**: ruolo istituzionale o organizzativo, per esempio "Ministro dell'Istruzione"; puo' cambiare persona mantenendo parte dei dati dell'ufficio.
 - **Istituzione**: ente, ambasciata, ufficio, organizzazione o struttura collegata a una persona o carica.
 - **Gruppo/categoria**: classificazione flessibile dei contatti, per esempio ambasciatori, persone religiose, persone politiche, ambasciate.
-- **Referente interno**: persona dell'organizzazione che segue determinati contatti; puo' essere anche utente dell'app con permessi limitati.
+- **Referente interno** è una persona della rubrica dei referenti, associabile a uno o più contatti. La scheda non ha un account né permessi applicativi.
+- **Autorizzatore** è il ruolo applicativo che dal 17 dicembre 2026 identifica chi valuta le proposte di invito assegnate al proprio account. Può consultare le schede corrispondenti in sola lettura.
 - **Manager**: utente amministrativo/operativo che vede tutto, crea eventi, gestisce contatti, liste, inviti, risposte, dashboard e storico.
 - **Evento**: iniziativa a cui invitare contatti, con titolo, data, luogo, stato e lista invitati.
 - **Segmento evento**: parte distinta di un evento, per esempio liturgia, ricevimento o liturgia + ricevimento.
 - **Invito**: associazione tra evento e contatto, con stato di selezione, invio, risposta e partecipazione.
 - **Flag invito**: attenzione operativa relativa a uno specifico contatto dentro uno specifico evento; non e' una proprieta' permanente del contatto.
-- **Proposta di invito**: indicazione proveniente da un riferimento interno su chi invitare o non invitare.
+- **Proposta di invito** è la richiesta del manager a un autorizzatore di decidere se invitare una persona a un evento.
 - **Risposta**: esito comunicato dall'invitato: partecipo, non partecipo, forse o altra opzione da definire.
 - **Partecipazione/check-in**: conferma dell'effettiva presenza all'evento o a un segmento.
 - **Non attivo**: stato di contatto non operativo, non mostrato normalmente tra i potenziali invitati.
@@ -61,8 +64,8 @@ L'MVP deve coprire il lavoro operativo minimo senza inglobare subito le funzioni
 Scope MVP consigliato:
 
 - autenticazione con Supabase Auth;
-- ruoli applicativi iniziali: manager e riferimento interno;
-- interfaccia riservata ai manager per creare utenti autorizzati, assegnare il ruolo manager/riferimento e disattivare gli accessi;
+- ruoli applicativi Manager e Autorizzatore;
+- interfaccia riservata ai manager per creare e disattivare utenti e assegnare i ruoli;
 - schema database iniziale con contatti, gruppi, riferimenti, eventi, inviti e audit minimo;
 - gestione contatti con campi principali: nome, cognome, email, telefono, indirizzo, carica, istituzione, nazione, lingua, note, stato attivo/non attivo, priorita', dati mancanti;
 - associazione molti-a-molti tra contatti e gruppi;
@@ -85,7 +88,7 @@ Non entra nell'MVP:
 - invio email robusto in produzione con batch/retry;
 - link pubblico automatico per le risposte;
 - allegati email;
-- workflow completo di validazione liste da parte dei riferimenti;
+- validazione delle liste da parte degli autorizzatori, introdotta nella Milestone 10;
 - segmenti evento complessi;
 - QR code e check-in;
 - alert intelligenti;
@@ -100,7 +103,7 @@ Le funzioni successive vanno introdotte dopo avere validato l'MVP con dati reali
 - **Invio email robusto**: provider da scegliere, invio a batch, code, retry, logging, gestione errori e reinvio.
 - **Template email avanzati**: variabili, formule personalizzate, versioni dei template, anteprima e test.
 - **Allegati**: gestione file associati a inviti o eventi.
-- **Workflow riferimenti**: invio lista potenziale a riferimenti, conferma, esclusione, proposta nuovi contatti e aggiornamento dati.
+- **Approvazione delle proposte**. Il manager seleziona i nominativi e gli autorizzatori. Ogni autorizzatore valuta le proposte ricevute per evento.
 - **Segmenti evento**: liturgia, ricevimento, combinazioni e risposte per segmento.
 - **QR code e check-in**: carta d'ingresso, scansione, registrazione presenza e report presenze.
 - **Alert contatti importanti**: avvisi su persone invitate spesso o considerate prioritarie ma escluse da un nuovo evento.
@@ -117,19 +120,19 @@ Questa e' una bozza concettuale. Non contiene migration SQL e andra' raffinata p
 
 | Tabella | Scopo | Campi principali | Relazioni | Fase | Dubbi |
 | --- | --- | --- | --- | --- | --- |
-| `profiles` | Profilo applicativo collegato a Supabase Auth | `id`, `auth_user_id`, `name`, `email`, `role`, `active` | collega utente auth a ruolo | MVP | definire se ruoli multipli o singolo ruolo |
+| `profiles` | Account applicativo | `id`, nome, cognome, email, ruolo, attivo | Supabase Auth con lo stesso UUID | MVP | Manager o Autorizzatore |
 | `contacts` | Versione corrente del contatto/invitato | nome, cognome, email, telefono, indirizzo, carica, istituzione, nazione, lingua, note, stato, priorita' | gruppi, riferimenti, inviti | MVP | separazione persona/carica rimandata o parziale |
 | `contact_versions` | Storico dati contatto | `contact_id`, snapshot dati, autore, data, motivo | molti a uno con contatti | MVP minimo | decidere granularita' storico |
 | `organizations` | Enti, istituzioni, ambasciate, uffici | nome, tipo, indirizzo, paese, note | contatti e cariche | Post-MVP o MVP leggero | quanto normalizzare subito |
 | `positions` | Cariche istituzionali ricorrenti | titolo, organizzazione, dati ufficio, attiva | contatti/persona | Post-MVP | utile per ministri e ruoli che cambiano persona |
 | `groups` | Gruppi/categorie flessibili | nome, descrizione, attivo | contatti | MVP | prevedere merge/rinomina senza perdere storico |
 | `contact_groups` | Associazione contatti-gruppi | `contact_id`, `group_id`, date, note | molti-a-molti | MVP | storico assegnazioni da confermare |
-| `internal_references` | Riferimenti interni organizzativi | `profile_id`, nome, email, attivo | contatti, proposte | MVP | possibile unificarla con `profiles` |
+| `internal_references` | Rubrica dei referenti interni | nome, cognome, email, attivo | contatti tramite `contact_references` | MVP | indipendente dagli utenti |
 | `contact_references` | Associazione contatti-riferimenti | `contact_id`, `reference_id`, ruolo, note | molti-a-molti | MVP | gestire riferimento principale? |
 | `events` | Eventi | titolo, descrizione, date, orari, luogo, stato, note, id evento legacy | inviti, segmenti | MVP | definire stati definitivi |
 | `event_segments` | Segmenti di evento | `event_id`, nome, data/ora, luogo | inviti/risposte/check-in | Post-MVP | forse introdurla presto per Festa della Comunita' |
 | `event_invitations` | Lista invitati per evento e storico partecipazioni | `event_id`, `contact_id`, stato invito, stato risposta, presenza, flag operativo, proponente, note, campi essenziali per import storico Access | evento, contatto, risposta | MVP | il flag e' relativo all'invito/evento, non al contatto; lo storico Access da importare serve solo per eventi, invitati e partecipazioni |
-| `invitation_proposals` | Proposte dei riferimenti | evento, contatto, riferimento, decisione, note | evento, riferimento | MVP, implementata nella Milestone 10 | eventuali notifiche e workflow avanzato restano post-MVP |
+| `invitation_proposals` | Proposte di invito | evento, contatto, `authorizer_profile_id`, decisione, note | una proposta per evento, contatto e autorizzatore | Milestone 10 | assegnazione indipendente dalla rubrica dei referenti |
 | `invitation_responses` | Storico risposte | invito, risposta, canale, data, token, note | invito | Post-MVP; nel MVP lo stato corrente e i metadati manuali sono in `event_invitations` | valutare storico completo, canale e token pubblico |
 | `email_templates` | Template inviti/comunicazioni | nome, oggetto, corpo, variabili, attivo | email log/eventi | Post-MVP | provider e editor da scegliere |
 | `email_logs` | Log invii email | destinatario, invito, template, stato, errore, provider id | inviti | Post-MVP | necessario per batch/retry |
@@ -145,10 +148,10 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 
 - usare Supabase Auth per autenticazione;
 - creare una tabella `profiles` collegata agli utenti auth;
-- gestire ruoli applicativi almeno `manager` e `reference`;
+- gestire i ruoli applicativi `manager` e `authorizer`;
 - abilitare Row Level Security sulle tabelle sensibili;
 - il manager puo' leggere e modificare tutti i dati operativi;
-- il riferimento puo' vedere solo i contatti associati e le funzioni pertinenti;
+- limitare l’autorizzatore alle proposte assegnate, con accesso in sola lettura alle schede delle persone proposte. Vietare accesso diretto alla rubrica, modifiche ed esportazioni;
 - proteggere pagine e layout lato server, non solo lato client;
 - proteggere server actions/API routes con controllo ruolo;
 - consentire la gestione di utenti e ruoli solo ai manager, tramite operazioni server-side;
@@ -160,7 +163,7 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 - valutare log accessi per operazioni sensibili;
 - prevedere principi GDPR: minimizzazione dati, diritto di rettifica, accesso controllato, retention da definire;
 - distinguere dati pubblicabili/stampabili da dati interni;
-- verificare le policy RLS con test dedicati per manager e riferimento.
+- verificare le policy RLS con manager, autorizzatori diversi, profili disattivati e accessi anonimi.
 
 ## 8. Milestone operative
 
@@ -197,10 +200,10 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 ### Milestone 4 - Autenticazione, profili e ruoli
 
 - **Stato**: completata il 2026-06-04.
-- **Obiettivo**: accesso protetto per manager e riferimenti.
+- **Obiettivo**. Garantire accesso protetto a manager e autorizzatori.
 - **Scope**: interfaccia `/login` con inserimento email e feedback di invio/errore; richiesta e invio magic link; callback e sessione; profili, ruoli e navigazione condizionata; provisioning iniziale del primo manager tramite comando amministrativo.
 - **Output atteso**: il primo manager provisionato puo' usare l'interfaccia di login e accedere alla dashboard; gli utenti autenticati vedono viste coerenti al ruolo.
-- **Criteri di accettazione**: la pagina di login e' utilizzabile su desktop e mobile; solo email autorizzate e attive possono richiedere il magic link; il primo manager completa login e callback; manager vede tutto, riferimento vede solo cio' che gli compete.
+- **Criteri di accettazione**: la pagina di login e' utilizzabile su desktop e mobile; solo email autorizzate e attive possono richiedere il magic link; il primo manager completa login e callback; il manager vede tutto e l’autorizzatore vede solo le proposte ricevute.
 - **Verifiche tecniche**: test manuale completo del primo login manager, inclusi richiesta magic link, ricezione email, callback, sessione, dashboard e logout; tentativo con email non autorizzata; test con utenti diversi; test RLS.
 - **Rischi**: permessi troppo larghi.
 - **Decisioni adottate**: magic link senza password; nessun selettore ruolo al login; accesso consentito solo a profili pre-autorizzati; provisioning utenti tramite comando amministrativo.
@@ -210,14 +213,14 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 
 - **Stato**: implementata e verificata tecnicamente il 2026-06-04; resta il collaudo operativo con la creazione e il primo login di utenti reali.
 - **Obiettivo**: rendere autonoma e sicura l'amministrazione degli accessi applicativi dopo il provisioning iniziale.
-- **Scope**: pagina riservata ai manager con elenco utenti; creazione/invito di utenti autorizzati; assegnazione e modifica del ruolo `manager` o `reference`; collegamento del profilo reference al relativo riferimento interno; attivazione/disattivazione accesso.
+- **Ambito**. I manager possono elencare, creare, invitare e disattivare gli utenti e assegnare il ruolo Manager o Autorizzatore.
 - **Output atteso**: un manager puo' gestire gli utenti autorizzati senza usare il comando amministrativo, che resta disponibile come strumento di emergenza/bootstrap.
 - **Criteri di accettazione**: il primo manager effettua il login tramite l'interfaccia realizzata nella Milestone 4 e accede alla gestione utenti; solo i manager accedono alla pagina e alle operazioni; un nuovo utente creato dal manager puo' ricevere il magic link e accedere con il ruolo assegnato; un utente disattivato non puo' richiedere nuovi magic link; non e' possibile rimuovere o disattivare l'ultimo manager attivo.
-- **Verifiche tecniche**: test end-to-end dal login del primo manager alla creazione di un secondo manager e di un reference, seguito dal loro primo login; controlli ruolo lato server; uso della service role solo lato server; validazione email e ruoli; test cambio ruolo, collegamento riferimento, disattivazione e tentativi da utente reference; audit delle modifiche ai profili.
+- **Verifiche tecniche**. Primo accesso di un secondo manager e di un autorizzatore, controlli lato server, cambio ruolo, disattivazione, permessi, audit e indipendenza dalla rubrica dei referenti.
 - **Rischi**: escalation di privilegi, account duplicati, perdita dell'ultimo accesso manager, disallineamento tra profilo applicativo e utente Supabase Auth.
-- **Decisioni adottate**: la creazione autorizza l'utente, che richiede poi il magic link dalla pagina di login; gli utenti vengono disattivati senza cancellazione definitiva; l'email non e' modificabile dall'interfaccia per evitare disallineamenti con Supabase Auth; un profilo reference puo' essere collegato a un riferimento esistente oppure crearne uno automaticamente.
+- **Decisioni adottate**. La disattivazione conserva il profilo. L’email resta allineata a Supabase Auth. La creazione di un account lascia invariata la rubrica dei referenti.
 - **Evoluzione adottata**: nome e cognome dei profili sono salvati separatamente per consentire comunicazioni personalizzate usando soltanto il nome; `full_name` resta sincronizzato per compatibilita' con audit e codice storico.
-- **Collaudo operativo residuo**: creare dall'interfaccia almeno un manager e un reference reali, quindi verificare il loro primo login e la visibilita' coerente al ruolo.
+- **Collaudo operativo residuo**: creare dall'interfaccia almeno un manager e un autorizzatore reali, quindi verificare il loro primo login e la visibilita' coerente al ruolo.
 
 ### Milestone 6 - CRUD contatti, gruppi e riferimenti
 
@@ -280,7 +283,7 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 ### Milestone 10 - Lista invitati con filtri base
 
 - **Obiettivo**: ridurre selezione manuale nome per nome.
-- **Scope**: selezione contatti per gruppo, riferimento, stato, priorita', dati mancanti ed eventi passati; aggiunta massiva a evento; proposte assegnate ai referenti.
+- **Scope**: selezione contatti per gruppo, riferimento, stato, priorita', dati mancanti ed eventi passati; aggiunta massiva a evento; proposte assegnate agli autorizzatori.
 - **Output atteso**: lista invitati evento costruibile da filtri.
 - **Criteri di accettazione**: il manager puo' filtrare, selezionare, aggiungere e rimuovere invitati.
 - **Verifiche tecniche**: test combinazioni filtro, no duplicati nello stesso evento.
@@ -288,8 +291,8 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 - **Decisioni aperte**: includere subito filtro per evento passato.
 - **Stato**: completata il 2026-06-07.
 - **Decisioni adottate**: incluso subito il filtro per eventi passati con risposta e presenza; filtri principali combinati in AND, con selezioni multiple di gruppi e referenti trattate in OR all'interno dello stesso filtro; esclusione automatica dei contatti gia' invitati; operazioni massive idempotenti.
-- **Workflow proposte anticipato**: introdotta `invitation_proposals` separata da `event_invitations`, con una proposta per evento/contatto/referente e stati `pending`, `approved`, `excluded`. Le proposte non alterano i conteggi invitati. Il manager puo' creare inviti diretti oppure proposte verso uno o piu' referenti associati al contatto; il referente decide da `/dashboard/proposals`; il manager converte le approvazioni in inviti o registra direttamente un'approvazione ricevuta verbalmente o via email.
-- **Esito lista evento**: inviti e proposte pendenti sono mostrati nella stessa tabella con stati distinti (`Da invitare`, `Invitato`, `Da approvare`) e referenti approvatori visibili. Sono disponibili selezione multipla, cambio stato massivo anche per le proposte e undo dell'ultima modifica massiva.
+- **Proposte**. Ogni riga di `invitation_proposals` riguarda un evento, un contatto e un autorizzatore. Gli stati sono `pending`, `approved`, `excluded`. Le proposte restano separate dagli inviti. Il manager può registrare anche approvazioni ricevute verbalmente o via email.
+- **Esito lista evento**: inviti e proposte pendenti sono mostrati nella stessa tabella con stati distinti (`Da invitare`, `Invitato`, `Da approvare`) e autorizzatori visibili. Sono disponibili selezione multipla, cambio stato massivo anche per le proposte e undo dell'ultima modifica massiva.
 - **Verifica conclusiva**: migration applicate al database self-hosted; RLS, policy, vincoli e idempotenza verificati; TypeScript, lint e build superati; flusso filtri e selezione verificato nel browser; conversione `Da approvare` -> `Da invitare` e relativo undo collaudati end-to-end con ripristino dei conteggi iniziali.
 
 ### Milestone 11 - Gestione manuale inviti e risposte
@@ -310,12 +313,12 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 - **Stato**: completata il 2026-06-16.
 - **Obiettivo**: dare visione operativa immediata.
 - **Scope**: eventi attivi/futuri, conteggi inviti/risposte, dati mancanti, non attivi.
-- **Output atteso**: dashboard manager e vista sintetica riferimento.
+- **Output atteso**. Cruscotto manager e proposte per evento per l’autorizzatore.
 - **Criteri di accettazione**: numeri coerenti con le liste.
 - **Verifiche tecniche**: test query e casi vuoti.
 - **Rischi**: dashboard troppo ricca per MVP.
-- **Decisioni adottate**: dashboard sintetica e operativa, non analitica. Il manager vede metriche globali su contatti attivi/non attivi, dati mancanti, eventi futuri/attivi, proposte pendenti e risposte da seguire; i referenti vedono solo una sintesi dei propri contatti e delle proposte assegnate.
-- **Esito**: introdotto cruscotto manager con eventi prossimi, conteggi inviti/risposte/proposte e collegamenti diretti alle aree operative; introdotta vista referente con contatti assegnati, dati mancanti e proposte imminenti. Aggiunti indici e RPC per mantenere prestazioni accettabili su dati reali (`20260613150000_dashboard_performance_rpc.sql`, poi adattati da `20260613170000_multi_reference_contact_filter.sql` per filtri multi-referente).
+- **Decisioni adottate**. Il manager vede contatti, dati mancanti, eventi, proposte e risposte. L’autorizzatore vede gli eventi con proposte assegnate, distinti per valutazioni in corso e completate.
+- **Esito**: introdotto cruscotto manager con eventi prossimi, conteggi inviti/risposte/proposte e collegamenti diretti alle aree operative; dal 17 dicembre l’autorizzatore accede direttamente a `/dashboard/proposals`. Aggiunti indici e RPC per mantenere prestazioni accettabili su dati reali (`20260613150000_dashboard_performance_rpc.sql`, poi adattati da `20260613170000_multi_reference_contact_filter.sql` per filtri multi-referente).
 - **Verifica conclusiva**: TypeScript, lint e build superati; query progettate per paginazione e conteggi su dataset reale; dashboard protetta dai controlli ruolo esistenti.
 
 ### Milestone 13 - Export e stampe base
@@ -328,7 +331,7 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 - **Verifiche tecniche**: test su categorie, riferimenti e risposte.
 - **Rischi**: formato stampa non adatto agli usi reali.
 - **Decisioni adottate**: priorita' a PDF e XLSX invece di CSV/stampa browser, per produrre file immediatamente condivisibili e leggibili. Gli export sono generati server-side con route dedicate e `Cache-Control: no-store`.
-- **Esito**: aggiunti export contatti filtrati in PDF/XLSX, export contatti con dati mancanti, etichette contatti, liste evento, liste per gruppo, risposte, partecipanti con accompagnatori, follow-up, contatti non ancora invitati, proposte e etichette invitati. Gli export contatti sono accessibili anche ai referenti nel perimetro dati consentito da RLS; gli export evento sono riservati al manager.
+- **Esito**: aggiunti export contatti filtrati in PDF/XLSX, export contatti con dati mancanti, etichette contatti, liste evento, liste per gruppo, risposte, partecipanti con accompagnatori, follow-up, contatti non ancora invitati, proposte e etichette invitati. Tutti gli export sono riservati al manager.
 - **Evoluzione collegata**: aggiunta anche la funzione operativa di export/copia carica-istituzione da un contatto a un nuovo record (`20260608120000_export_contact_position.sql` e `20260613100000_contact_position_copy_mode.sql`), utile nei casi legacy in cui cariche e persone devono essere separate senza perdere contesto.
 - **Verifica conclusiva**: TypeScript, lint e build superati; export collegati alle UI contatti/evento; filtri e formati validati nel flusso applicativo.
 
@@ -343,7 +346,7 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 - **Rischi**: differenze tra locale e produzione.
 - **Decisioni adottate**: hardening non invasivo, senza migration, senza modifiche dati e senza email di prova verso utenti reali, perche' l'MVP era gia' in uso in produzione. Deploy Production eseguito solo dopo build e controlli locali.
 - **Esito verifiche locali**: `npm run lint` superato; `npx tsc --noEmit` superato dopo pulizia di artefatti `.next` duplicati; `npm run build` superato; controllo bundle completato senza trovare valori server-only nei bundle statici/app; smoke test locale su porta alternativa `3001` con `/login`, redirect protetto `/dashboard` -> `/login` e blocco `403` per magic link richiesto da email non autorizzata.
-- **Esito RLS**: test anonimo con anon key confermato bloccato sulle tabelle sensibili; test read-only in transazione con rollback sul database self-hosted ha verificato che un referente autenticato vede un contatto assegnato, non vede un contatto non assegnato e non vede audit, mentre il manager vede contatti e audit.
+- **Esito RLS storico**. I test del 16 giugno riguardavano il precedente modello di accesso. Per il modello attuale valgono le verifiche di isolamento tra autorizzatori descritte nella Milestone 18.
 - **Esito deploy**: `npx vercel link --yes --project segreteria-segidio --scope giovaniperlapaces-projects` confermato; `npx vercel deploy --prod -y --scope giovaniperlapaces-projects` completato con build remota pulita. Deployment Production `dpl_9nJLftFTXK4fHQkFVGTGgZdcAnMu`, URL `https://segreteria-segidio-ehy2uc3v0-giovaniperlapaces-projects.vercel.app`, alias attivi inclusi `https://archivio-segreteria.segidio.org` e `https://segreteria-segidio.vercel.app`.
 - **Verifica conclusiva**: MVP production ready confermato senza cambiare dati applicativi; working tree pulito prima della documentazione finale; nessun segreto committato.
 
@@ -382,15 +385,14 @@ La sicurezza deve essere progettata dall'inizio, perche' l'app gestisce dati per
 - **Decisioni aperte**: usare Gmail API o IMAP; frequenza del controllo; formato del codice invito; se proporre automaticamente `Partecipa`/`Non partecipa`/`Forse` o lasciare sempre conferma all'admin; retention dei messaggi importati.
 - **Decisione di principio**: non aggiornare automaticamente la risposta ufficiale quando il testo e' ambiguo; evidenziare la mail e lasciare all'admin la conferma.
 
-### Milestone 18 - Post-MVP workflow riferimenti
+### Milestone 18 - Valutazione delle proposte per evento
 
 - **Obiettivo**: sostituire verifica cartacea con flusso digitale.
-- **Scope**: liste proposte, conferma/esclusione, note, nuovi contatti, aggiornamenti dati.
-- **Output atteso**: manager consolida liste validate dai riferimenti.
-- **Criteri di accettazione**: riferimento vede solo i propri contatti e restituisce decisioni.
-- **Verifiche tecniche**: permessi e audit.
-- **Rischi**: processo organizzativo non definito.
-- **Decisioni aperte**: stati proposta e responsabilita' finale.
+- **Ambito**. Visualizzazione degli eventi assegnati, schede personali in sola lettura, approvazione o esclusione anche in gruppo, note facoltative.
+- **Risultato**. Il manager consolida le liste dopo le valutazioni degli autorizzatori.
+- **Criteri di accettazione**. Ogni autorizzatore vede solo i nominativi proposti al suo account per ciascun evento. Una proposta senza decisione resta in attesa.
+- **Verifiche tecniche**. Controllare audit, isolamento tra eventi e account, blocco delle modifiche alla rubrica, salvataggio atomico e gestione di selezioni obsolete.
+- **Responsabilità**. Il manager conferma la trasformazione delle proposte approvate in inviti e gestisce gli invii.
 
 ### Milestone 19 - Post-MVP segmenti, QR code e check-in
 
@@ -443,11 +445,11 @@ Ogni blocco deve avere una verifica proporzionata al rischio.
 - **Lint**: obbligatorio per mantenere qualita' e coerenza.
 - **Build**: obbligatoria prima di deploy e dopo milestone rilevanti.
 - **Test unitari**: utili per funzioni di filtro, stati, permessi e formattazione dati.
-- **Test manuali**: necessari sui flussi principali manager/riferimento.
-- **Test RLS**: obbligatori per verificare che il riferimento non veda dati non associati.
+- **Test manuali** sui flussi di manager e autorizzatore.
+- **Test RLS** per impedire all’autorizzatore di consultare schede di altre persone o accedere direttamente alla rubrica.
 - **Verifica migration**: review prima dell'applicazione, test su ambiente non produttivo.
-- **Verifica accessi**: interfaccia login, richiesta e ricezione magic link, callback, sessione, dashboard, logout, email non autorizzata, login manager, login riferimento e utente disattivato.
-- **Verifica amministrazione utenti**: flusso end-to-end dal login del primo manager alla creazione e al primo login di un secondo manager e di un reference; cambio ruolo, collegamento riferimento, disattivazione, protezione ultimo manager e tentativi senza permesso.
+- **Verifica accessi** con password e Google, sessione, dashboard, logout, email non autorizzata, manager, autorizzatore e utente disattivato.
+- **Verifica amministrazione utenti** con creazione e primo accesso di manager e autorizzatore, cambio ruolo, disattivazione, protezione dell’ultimo manager e tentativi senza permesso.
 - **Verifica dati seed**: dataset minimo con gruppi, riferimenti, contatti, eventi e inviti.
 - **Controllo responsive UI**: desktop e mobile/tablet per dashboard e liste.
 - **Controllo error handling**: form invalidi, dati mancanti, rete assente, permessi insufficienti.
@@ -462,7 +464,7 @@ Ogni blocco deve avere una verifica proporzionata al rischio.
 - Quali campi contatto sono davvero obbligatori nell'MVP?
 - Come distinguere nel primo schema persona fisica, carica e istituzione senza rendere il sistema troppo complesso?
 - Il ripristino di versioni precedenti deve essere disponibile gia' nell'MVP o solo consultazione storico?
-- Oltre a manager e riferimento servono altri ruoli, per esempio operatore check-in o sola lettura?
+- Oltre a Manager e Autorizzatore servono altri ruoli, per esempio operatore check-in o sola lettura?
 - Quali regole di pulizia e deduplica applicare all'import dal vecchio Access?
 - Quale formato e' prioritario per le stampe/export: CSV, Excel, PDF o stampa HTML?
 - Serve un ambiente di staging separato dalla preview Vercel?
@@ -470,8 +472,8 @@ Ogni blocco deve avere una verifica proporzionata al rischio.
 - Quali policy GDPR/data retention adottare per contatti non piu' attivi?
 - Come definire un "contatto importante" per gli alert?
 - Come classificare eventi simili per suggerire persone spesso invitate?
-- Il workflow dei riferimenti deve essere obbligatorio o facoltativo per ogni evento?
-- I riferimenti possono modificare direttamente i contatti o solo proporre modifiche da approvare?
+- La valutazione da parte degli autorizzatori deve essere obbligatoria o facoltativa per ogni evento?
+
 - I segmenti evento sono necessari subito per casi come la Festa della Comunita' o possono attendere il post-MVP?
 - Per la lettura delle risposte email conviene usare Gmail API o IMAP? Con quale frequenza controllare la casella e per quanto tempo conservare i messaggi importati?
 
@@ -503,6 +505,6 @@ Il referente resta un dato della rubrica. Il manager sceglie uno o più account 
 
 L’autorizzatore può approvare o escludere singoli nominativi, un sottoinsieme o l’intera selezione di un evento, con una nota facoltativa. Le proposte non selezionate restano in attesa. Le decisioni sono indipendenti. Come nella Milestone 10, basta un’approvazione per rendere il contatto importabile. Il manager conferma con **Trasforma in inviti**. L’invio delle email resta separato.
 
-Il ruolo applicativo è `authorizer`. Il codice persistito `reference` mantiene compatibili gli account e la versione precedente. La gestione utenti non crea più automaticamente un referente. Gli eventuali collegamenti espliciti alla rubrica continuano a dare accesso ai soli contatti associati. L’assegnazione di una proposta dà accesso ai dati necessari per decidere e non estende i permessi sulla rubrica.
+Il codice applicativo usa `authorizer`. Il valore persistito `reference` è un codice storico di compatibilità. Gli account sono indipendenti dalla rubrica dei referenti. Dopo il login, `/dashboard/proposals` mostra gli eventi ricevuti e `/dashboard/proposals/[eventId]` permette di valutare le persone. Il nome apre la scheda con dati anagrafici, carica, istituzione, sede e recapiti principali. Restano esclusi indirizzi privati, annotazioni interne e storico di altri eventi.
 
-La migration `20261217220000_invitation_authorizers.sql` collega le proposte a `authorizer_profile_id` e conserva il riferimento originario delle righe storiche. Il test `scripts/tests/invitation-authorizers.sql` richiede un database isolato con le migration applicate e termina con rollback.
+La migration `20261217220000_invitation_authorizers.sql` assegna le proposte tramite `authorizer_profile_id`. La successiva `20261217230000_authorizer_proposal_dashboard.sql` rimuove i collegamenti tra utenti e referenti e impedisce di ricrearli. Le relazioni di rubrica tra referenti e contatti restano integre. Il test `scripts/tests/invitation-authorizers.sql` richiede un database isolato aggiornato e termina con rollback.

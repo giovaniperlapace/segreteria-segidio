@@ -1,6 +1,6 @@
 import { BrandLogo } from "@/app/brand-logo";
 import { requireProfile } from "@/lib/auth/profile";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import Link from "next/link";
@@ -33,21 +33,6 @@ type EventResponseCounts = {
   attending_count: number;
   declined_count: number;
   maybe_count: number;
-};
-
-type ProposalPreview = {
-  id: number;
-  event_id: number;
-  event_title: string;
-  event_starts_at: string;
-  contact_name: string;
-  contact_detail: string;
-};
-
-type AuthorizerSummary = {
-  assigned: { active: number; standby: number; missing: number } | null;
-  pendingProposalCount: number;
-  upcomingProposals: ProposalPreview[];
 };
 
 type IconName =
@@ -104,22 +89,6 @@ const managerCards: NavigationItem[] = [
     description: "Lingue, gruppi e impostazioni operative riutilizzabili.",
     href: "/dashboard/settings",
     icon: "settings",
-  },
-];
-
-const contactCard: NavigationItem = {
-  title: "I miei contatti",
-  description: "Visualizza e aggiorna i contatti assegnati al tuo profilo.",
-  href: "/dashboard/contacts",
-  icon: "archive",
-};
-
-const authorizerCards: NavigationItem[] = [
-  {
-    title: "Proposte di invito",
-    description: "Approva o escludi le proposte di invito assegnate.",
-    href: "/dashboard/proposals",
-    icon: "attention",
   },
 ];
 
@@ -242,27 +211,6 @@ function DashboardIcon({ name, className = "h-5 w-5" }: { name: IconName; classN
       <path d="M13.5 19.5a4 4 0 0 1 7 0" />
     </svg>
   );
-}
-
-async function countMissingContacts(contactIds: number[]) {
-  if (contactIds.length === 0) return 0;
-
-  const supabase = createSupabaseServiceClient();
-  const chunkSize = 400;
-  let total = 0;
-
-  for (let index = 0; index < contactIds.length; index += chunkSize) {
-    const chunk = contactIds.slice(index, index + chunkSize);
-    const { count, error } = await supabase
-      .from("contacts_missing_required_data")
-      .select("id", { count: "exact", head: true })
-      .in("id", chunk);
-
-    if (error) throw error;
-    total += count ?? 0;
-  }
-
-  return total;
 }
 
 async function loadManagerDashboard() {
@@ -401,40 +349,6 @@ async function loadManagerDashboard() {
     missingContacts: missingContacts.count ?? 0,
     pendingProposals: pendingProposals.count ?? 0,
     events,
-  };
-}
-
-async function loadAuthorizerDashboard(): Promise<AuthorizerSummary> {
-  const supabase = await createSupabaseServerClient();
-  const [preview, reference] = await Promise.all([
-    supabase.rpc("my_invitation_proposals", {}, { count: "exact" })
-      .eq("status", "pending").order("id", { ascending: false }).limit(5),
-    supabase.rpc("current_internal_reference_id"),
-  ]);
-  if (preview.error) throw preview.error;
-  if (reference.error) throw reference.error;
-  const summary = {
-    pendingProposalCount: preview.count ?? 0,
-    upcomingProposals: (preview.data ?? []) as ProposalPreview[],
-  };
-  if (!reference.data) return { ...summary, assigned: null };
-
-  // Optional address book access is independent of the approval queue.
-  const contacts = await fetchAllSupabaseRows(() => supabase
-    .from("contact_references")
-    .select("contact_id,contacts!inner(status)")
-    .eq("reference_id", reference.data)
-    .is("contacts.deleted_at", null)
-    .order("contact_id"));
-  const active = contacts.filter(({ contacts }) =>
-    (Array.isArray(contacts) ? contacts[0] : contacts)?.status === "active").length;
-  return {
-    ...summary,
-    assigned: {
-      active,
-      standby: contacts.length - active,
-      missing: await countMissingContacts(contacts.map((row) => Number(row.contact_id))),
-    },
   };
 }
 
@@ -646,90 +560,6 @@ function ManagerDashboard({
   );
 }
 
-function AuthorizerDashboard({ summary }: { summary: AuthorizerSummary }) {
-  return (
-    <>
-      <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <MetricCard
-          title="Proposte da decidere"
-          value={summary.pendingProposalCount}
-          detail="Richieste del manager in attesa di risposta."
-          href="/dashboard/proposals"
-          icon="clock"
-          tone={summary.pendingProposalCount > 0 ? "attention" : "default"}
-        />
-        {summary.assigned && <>
-          <MetricCard
-            title="Contatti attivi"
-            value={summary.assigned.active}
-            detail="Contatti assegnati al tuo riferimento."
-            href="/dashboard/contacts?status=active"
-            icon="check"
-            tone="good"
-          />
-          <MetricCard
-            title="Dati mancanti"
-            value={summary.assigned.missing}
-            detail="Schede assegnate che richiedono completamento."
-            href="/dashboard/contacts?missing=yes"
-            icon="attention"
-            tone={summary.assigned.missing > 0 ? "attention" : "default"}
-          />
-          <MetricCard
-            title="Non attivi"
-            value={summary.assigned.standby}
-            detail="Contatti assegnati conservati come non operativi."
-            href="/dashboard/contacts?status=standby"
-            icon="archive"
-          />
-        </>}
-      </section>
-
-      <section className="mt-6 grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
-        <article className="overflow-hidden rounded-2xl border border-[#d9e1f2] bg-white shadow-sm">
-          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 bg-[#fbfcff] px-5 py-4">
-            <div>
-              <h2 className="text-xl font-semibold text-[#1b3272]">Proposte recenti</h2>
-              <p className="mt-1 text-sm text-slate-600">Contatti da approvare o escludere.</p>
-            </div>
-            <Link
-              href="/dashboard/proposals"
-              className="rounded-xl border border-[#d43c2f]/30 px-3 py-2 text-sm font-semibold text-[#d43c2f] hover:bg-[#fff0ef]"
-            >
-              Apri coda
-            </Link>
-          </div>
-
-          {summary.upcomingProposals.length > 0 ? (
-            <div className="divide-y divide-slate-200">
-              {summary.upcomingProposals.map((proposal) => (
-                <Link key={proposal.id} href="/dashboard/proposals" className="block px-5 py-4 transition hover:bg-slate-50">
-                  <p className="text-sm font-semibold text-[#1b3272]">{proposal.contact_name}</p>
-                  <p className="mt-1 text-xs text-slate-500">{proposal.contact_detail || "Nessun dettaglio contatto"}</p>
-                  <p className="mt-2 text-xs font-semibold text-[#d43c2f]">
-                    {proposal.event_title} · {formatDate(proposal.event_starts_at)}
-                  </p>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <p className="m-5 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-              Nessuna proposta pendente al momento.
-            </p>
-          )}
-        </article>
-
-        <div className="grid gap-4">
-          {summary.assigned && <NavigationCard item={contactCard} />}
-          {authorizerCards.map((item) => (
-            <NavigationCard key={item.title} item={item} />
-          ))}
-        </div>
-      </section>
-    </>
-  );
-}
-
 function NavigationCard({ item }: { item: NavigationItem }) {
   return (
     <Link
@@ -792,17 +622,12 @@ function DashboardSidebar({ items }: { items: NavigationItem[] }) {
 
 export default async function DashboardPage() {
   const profile = await requireProfile();
-  const isManager = profile.role === "manager";
-  const dashboard = isManager
-    ? await loadManagerDashboard()
-    : await loadAuthorizerDashboard();
-  const items = "assigned" in dashboard
-    ? dashboard.assigned ? [...authorizerCards, contactCard] : authorizerCards
-    : managerCards;
+  if (profile.role === "authorizer") redirect("/dashboard/proposals");
+  const dashboard = await loadManagerDashboard();
 
   return (
     <main className="min-h-screen bg-[#f4f7fb] lg:grid lg:grid-cols-[220px_1fr]">
-      <DashboardSidebar items={items} />
+      <DashboardSidebar items={managerCards} />
       <div className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-7xl">
           <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#d9e1f2] bg-white px-5 py-4 shadow-sm">
@@ -818,24 +643,18 @@ export default async function DashboardPage() {
                   Bentornato, {profile.first_name}
                 </h1>
                 <p className="mt-1 text-sm text-slate-600">
-                  {isManager
-                    ? "Cruscotto operativo manager"
-                    : "Vista autorizzatore"}
+                  Cruscotto operativo manager
                 </p>
               </div>
             </div>
             <nav className="flex flex-wrap items-center gap-4 text-sm font-semibold text-[#1b3272]">
-              {isManager && <Link className="hover:underline" href="/dashboard/users">Utenti e ruoli</Link>}
+              <Link className="hover:underline" href="/dashboard/users">Utenti e ruoli</Link>
               <Link className="hover:underline" href="/dashboard/profile">Il mio profilo</Link>
               <LogoutButton />
             </nav>
           </header>
 
-          {isManager ? (
-            <ManagerDashboard summary={dashboard as Awaited<ReturnType<typeof loadManagerDashboard>>} />
-          ) : (
-            <AuthorizerDashboard summary={dashboard as AuthorizerSummary} />
-          )}
+          <ManagerDashboard summary={dashboard} />
         </div>
       </div>
     </main>

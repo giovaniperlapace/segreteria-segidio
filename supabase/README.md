@@ -2,6 +2,21 @@
 
 Questa cartella contiene le migration SQL del progetto.
 
+## Ruoli e rubrica dal 17 dicembre 2026
+
+- **Manager** gestisce utenti, rubrica, eventi, proposte e inviti. Crea gli account in **Utenti e ruoli**.
+- **Autorizzatore** è il ruolo applicativo dedicato alle proposte di invito. Vede solo gli eventi per cui ha ricevuto proposte, consulta le relative schede in sola lettura e decide chi invitare. La gestione e l’invio degli inviti spettano al manager.
+- **Referente** è una persona censita nella rubrica dei referenti interni. I manager possono associarla a più contatti e usarla come filtro. La scheda del referente non è un account, non assegna permessi e non determina a chi arrivano le proposte.
+
+Il ruolo Autorizzatore si chiama `authorizer` nel codice. Il valore storico `reference` in `profiles.role` serve solo alla compatibilità del database. Non rappresenta una relazione con `internal_references`.
+
+Le migration di giugno descrivono l’evoluzione storica dello schema. Dal 17 dicembre valgono le seguenti regole.
+
+- `20261217220000_invitation_authorizers.sql` identifica il destinatario con `invitation_proposals.authorizer_profile_id`. La chiave univoca comprende evento, contatto e account.
+- `20261217230000_authorizer_proposal_dashboard.sql` rimuove i vincoli di collegamento con i profili, azzera i collegamenti esistenti con audit e impedisce di ricrearli. La vecchia colonna `internal_references.profile_id` ammette solo `NULL` per compatibilità con il client precedente. `contact_references` resta la relazione di rubrica.
+- `my_proposal_events()` raggruppa le righe di `my_invitation_proposals()`. `my_proposal_contact` controlla sessione, account, evento e proposta prima di restituire la scheda. `review_invitation_proposals` salva insieme approvazioni ed esclusioni. Il ruolo non può consultare o modificare direttamente la rubrica.
+- Eseguire `scripts/tests/invitation-authorizers.sql` solo in un database isolato aggiornato. Il test copre anche il rifiuto di nuovi collegamenti e l’isolamento delle schede fra account ed eventi.
+
 ## Stato Milestone 3
 
 - `20260602163000_initial_mvp_schema.sql` definisce lo schema MVP iniziale.
@@ -10,7 +25,7 @@ Questa cartella contiene le migration SQL del progetto.
 - `20260603090000_add_legacy_access_contact_fields.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-03.
 - `20260604120000_auth_profiles_hardening.sql` rende obbligatoria e univoca l'email dei profili autorizzati al magic link.
 - `20260604120000_auth_profiles_hardening.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-04.
-- `20260604180000_manager_user_administration.sql` aggiunge l'amministrazione atomica e auditata dei profili, protegge l'ultimo manager attivo e collega i profili reference ai riferimenti interni.
+- `20260604180000_manager_user_administration.sql` aggiunge l'amministrazione atomica e auditata dei profili, protegge l'ultimo manager attivo. Il collegamento storico ai referenti è stato rimosso il 17 dicembre.
 - `20260604180000_manager_user_administration.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-04.
 - `20260605100000_split_profile_names.sql` separa nome e cognome dei profili, mantenendo `full_name` sincronizzato per compatibilita'.
 - `20260605100000_split_profile_names.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-05.
@@ -18,7 +33,7 @@ Questa cartella contiene le migration SQL del progetto.
 - `20260605120000_contact_language_settings.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-05.
 - `20260605130000_legacy_access_import_upsert.sql` aggiunge l'indice unico pieno su `contacts.legacy_access_id` richiesto dagli upsert PostgREST.
 - `20260605130000_legacy_access_import_upsert.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-05.
-- `20260605140000_reference_user_conversion.sql` aggiorna l'RPC amministrativa per convertire un riferimento interno esistente in utente `reference` senza creare duplicati.
+- `20260605140000_reference_user_conversion.sql` introduceva la conversione di un referente in utente, rimossa il 17 dicembre.
 - `20260605140000_reference_user_conversion.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-05.
 - `20260605150000_split_internal_reference_names.sql` aggiunge `first_name` e `last_name` ai riferimenti interni, sincronizza `full_name` e normalizza i riferimenti legacy composti.
 - `20260605150000_split_internal_reference_names.sql` e' stata applicata in modo persistente al database self-hosted il 2026-06-05.
@@ -38,7 +53,7 @@ Ogni utente deve avere sia un record Supabase Auth sia un record `profiles` con 
 
 ```bash
 npm run user:provision -- email@example.org manager Nome Cognome
-npm run user:provision -- email@example.org reference Nome Cognome
+npm run user:provision -- email@example.org authorizer Nome Cognome
 ```
 
 ## Import Access

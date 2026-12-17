@@ -4,6 +4,14 @@
 
 Questo file serve come contesto operativo rapido per le sessioni Codex sul progetto **Segreteria Segidio**. Non sostituisce `PIANO_DI_LAVORO.md`: finche' quel file esiste, va letto per il piano completo. Quando il piano sara' realizzato, `PIANO_DI_LAVORO.md` potra' essere eliminato e questo file restera' come riferimento permanente.
 
+## Ruoli e rubrica dal 17 dicembre 2026
+
+- **Manager** gestisce utenti, rubrica, eventi, proposte e inviti. Crea gli account in **Utenti e ruoli**.
+- **Autorizzatore** è il ruolo applicativo dedicato alle proposte di invito. Vede solo gli eventi per cui ha ricevuto proposte, consulta le relative schede in sola lettura e decide chi invitare. La gestione e l’invio degli inviti spettano al manager.
+- **Referente** è una persona censita nella rubrica dei referenti interni. I manager possono associarla a più contatti e usarla come filtro. La scheda del referente non è un account, non assegna permessi e non determina a chi arrivano le proposte.
+
+Il ruolo Autorizzatore si chiama `authorizer` nel codice. Il valore storico `reference` in `profiles.role` serve solo alla compatibilità del database. Non rappresenta una relazione con `internal_references`.
+
 ## Stato attuale
 
 - Il progetto ha completato le Milestone 1-14: setup, ambiente, schema MVP, autenticazione, gestione utenti, CRUD archivio, import contatti Access, audit, gestione eventi con storico inviti Access, costruzione avanzata delle liste invitati, gestione manuale di inviti/risposte, dashboard MVP, export/stampe base e hardening con deploy.
@@ -13,19 +21,19 @@ Questo file serve come contesto operativo rapido per le sessioni Codex sul proge
 - Dal 2026-09-05 anche il manager puo' registrare una delega dalla voce `Delega` del menu Presenza nella scheda invito; nome, cognome ed email sono obbligatori, mentre Ruolo/Carica e' facoltativo sia qui sia nel link pubblico.
 - E' inizializzato come repository Git su branch `main`, con remote `origin` su GitHub.
 - L'app Next.js e' scaffoldata nella root con App Router, React 19, TypeScript, Tailwind CSS 4 ed ESLint.
-- Il codice applicativo include login magic link, callback, dashboard protetta e logout.
+- Per l’accesso attuale con password o Google e il recupero delle credenziali consultare `README.md`.
 - La dashboard manager espone nell'ordine contatti, riferimenti, eventi, storico e impostazioni. Utenti/ruoli e gruppi sono raggiungibili dalla sezione Settings.
 - I profili utente hanno `first_name` e `last_name` separati; `full_name` resta sincronizzato per compatibilita'.
 - L'archivio e' stato ripopolato dal database Access dati corretto `old_software/DbSegreteria2.mdb` con 12.956 contatti legacy, 54 gruppi, 12.946 relazioni contatto-gruppo, 297 riferimenti interni normalizzati e 13.439 relazioni contatto-riferimento.
 - La Milestone 9 ha importato 484 eventi legacy e 181.588 relazioni evento-contatto valide da `PersoneInviti`; 88 email mancanti sono state recuperate in modo conservativo da `SpedizioniEmail`. I vecchi flag Access non sono stati importati.
 - Le pagine eventi, contatti e riferimenti usano il pattern standard tabella/schede dove pertinente e popup modificabile per i dettagli. Le liste invitati evento supportano ricerca, filtri, ordinamento, flag per-evento e apertura della scheda completa del contatto.
-- La Milestone 10 aggiunge `/dashboard/events/[eventId]/build`: filtri combinabili per ricerca, stato, priorita', dati mancanti, gruppi, referenti ed eventi passati con risposta/presenza; selezione massiva; inviti diretti idempotenti; proposte separate assegnate a uno o piu' referenti; conversione delle proposte approvate in inviti.
-- I referenti approvano o escludono le proposte da `/dashboard/proposals`. Le proposte non entrano nei conteggi invitati finche' il manager non le converte esplicitamente.
+- La Milestone 10 aggiunge `/dashboard/events/[eventId]/build`: filtri combinabili per ricerca, stato, priorita', dati mancanti, gruppi, referenti ed eventi passati con risposta/presenza; selezione massiva; inviti diretti idempotenti; proposte separate assegnate a uno o più autorizzatori; conversione delle proposte approvate in inviti.
+- Gli autorizzatori approvano o escludono le proposte da `/dashboard/proposals`. Le proposte non entrano nei conteggi invitati finche' il manager non le converte esplicitamente.
 - La lista evento mostra insieme inviti effettivi e proposte pendenti, distinguendo gli stati `Da invitare`, `Invitato` e `Da approvare`. Il manager puo' cambiare stato massivamente anche alle proposte, registrare approvazioni ricevute fuori dall'app e annullare l'ultima modifica massiva.
 - La Milestone 11 rende coerente il ciclo manuale invito/risposta: le risposte sono registrabili solo per lo stato `Invitato`; sono disponibili modifica singola e massiva, note risposta, accompagnatori sulla risposta singola, autore/data, undo, filtri e conteggi completi `Partecipa`/`Non partecipa`/`Forse`/`Nessuna risposta`. La lista evento offre viste a schede e tabella, ordinamento separato per nome/cognome/carica, colonne operative nascondibili con ripristino e note risposta visibili in entrambe le viste. Il conteggio `Partecipa` conta i partecipanti attesi, includendo eventuali accompagnatori.
-- La Milestone 12 ha sostituito la dashboard iniziale con un cruscotto operativo manager e una vista sintetica per i referenti: eventi futuri/attivi, conteggi inviti/risposte/proposte, contatti attivi/non attivi, dati mancanti, proposte pendenti e collegamenti diretti alle aree operative.
+- Il manager dispone del cruscotto operativo. L’autorizzatore entra in `/dashboard/proposals` e apre `/dashboard/proposals/[eventId]` per consultare le schede e confermare le scelte. Nessun accesso a rubrica, export o gestione eventi.
 - La Milestone 13 ha introdotto export e stampe base in PDF/XLSX per contatti e liste evento, inclusi contatti con dati mancanti, etichette, invitati, risposte, partecipanti, follow-up, non invitati e proposte. Gli export rispettano i filtri e i permessi del ruolo corrente.
-- La Milestone 14 e' stata chiusa il 2026-06-16 con hardening e deploy produzione: lint, TypeScript, build locale e build Vercel puliti; controllo bundle senza segreti server-side; smoke test locale non invasivi; test RLS read-only in transazione con rollback su manager/referente/anonimo; deploy Vercel Production `dpl_9nJLftFTXK4fHQkFVGTGgZdcAnMu` pronto e alias attivo su `https://archivio-segreteria.segidio.org`.
+- La Milestone 14 e' stata chiusa il 2026-06-16 con hardening e deploy produzione: lint, TypeScript, build locale e build Vercel puliti; controllo bundle senza segreti server-side; smoke test locale non invasivi; test RLS read-only in transazione con rollback su manager/ruolo limitato dell’epoca/anonimo; deploy Vercel Production `dpl_9nJLftFTXK4fHQkFVGTGgZdcAnMu` pronto e alias attivo su `https://archivio-segreteria.segidio.org`.
 - Esiste `PIANO_DI_LAVORO.md`, creato a partire dai tre transcript vocali presenti nella root.
 - Esiste `.env.example` con le variabili Supabase previste.
 - Esiste `.env.local` locale con valori reali Supabase, ma e' gitignored e non va stampato o committato.
@@ -37,7 +45,7 @@ Questo file serve come contesto operativo rapido per le sessioni Codex sul proge
 - Esiste la prima migration MVP in `supabase/migrations/20260602163000_initial_mvp_schema.sql`.
 - La migration MVP e' stata applicata in modo persistente al database self-hosted.
 - Esistono client Supabase browser, server e service-role separati.
-- Il login usa magic link Supabase inviato tramite Gmail SMTP da `segreteriagenerale@santegidio.org`.
+- Il login attuale usa password o Google. Le indicazioni storiche sui magic link sono superate.
 - Il primo profilo manager e' `segreteriagenerale@santegidio.org`.
 
 File di contesto da leggere all'inizio di una sessione:
@@ -61,7 +69,7 @@ Segreteria Segidio e' una web app per gestire:
 - stampe/export;
 - controlli su dati mancanti e possibili dimenticanze.
 
-Il problema principale da risolvere e' ridurre lavoro manuale e liste cartacee: oggi gli invitati vengono spesso selezionati uno per uno, verificati con referenti interni e aggiornati manualmente.
+Il problema principale da risolvere e' ridurre lavoro manuale e liste cartacee: oggi gli invitati vengono spesso selezionati uno per uno, verificati con gli autorizzatori e aggiornati manualmente.
 
 ## Stack previsto
 
@@ -83,7 +91,7 @@ L'MVP deve restare realistico e non inglobare subito tutte le funzioni avanzate.
 Include:
 
 - autenticazione;
-- ruoli manager e riferimento interno;
+- ruoli Manager e Autorizzatore;
 - schema database iniziale;
 - contatti con gruppi e riferimenti;
 - stato contatto attivo/non attivo;
@@ -102,7 +110,7 @@ Post-MVP:
 - risposta automatica via link pubblico;
 - lettura periodica della casella inviti per evidenziare risposte email non arrivate dal link pubblico;
 - template email avanzati e allegati;
-- workflow di validazione liste con riferimenti;
+- validazione delle liste da parte degli autorizzatori;
 - segmenti evento;
 - QR code e check-in;
 - alert su contatti importanti;
@@ -156,10 +164,10 @@ Restano inoltre da rivedere i valori paese legacy non normalizzati (`UE`, `SMOM`
 
 - Usare Supabase Auth.
 - Creare profili applicativi collegati agli utenti auth.
-- Ruoli minimi: `manager` e `reference`.
+- Ruoli applicativi `manager` e `authorizer`.
 - Abilitare RLS sulle tabelle sensibili.
 - Il manager puo' vedere e gestire tutto.
-- Il riferimento deve vedere solo i contatti associati e le funzioni pertinenti.
+- Le proposte assegnate al profilo determinano l’accesso dell’autorizzatore. Controllare account, evento e proposta anche lato database.
 - Proteggere pagine, server actions e API routes lato server.
 - La service role key deve stare solo lato server.
 - Verificare le policy RLS con utenti diversi.
@@ -220,6 +228,8 @@ Migration MVP creata:
 - `supabase/migrations/20260904100000_public_invitation_delegates.sql`
 - `supabase/migrations/20260905100000_delegate_role_and_admin_entry.sql`
 - `supabase/migrations/20260905120000_email_batch_recipient_targets.sql`
+- `supabase/migrations/20261217220000_invitation_authorizers.sql` assegna le proposte ai profili.
+- `supabase/migrations/20261217230000_authorizer_proposal_dashboard.sql` rimuove i collegamenti tra referenti e utenti, limita le schede alle proposte ricevute e salva le scelte in una transazione.
 
 Include:
 
@@ -227,13 +237,13 @@ Include:
 - tabelle `profiles`, `internal_references`, `groups`, `contacts`, `contact_groups`, `contact_references`, `events`, `event_invitations`, `contact_versions`, `audit_logs`;
 - vista `contacts_missing_required_data`;
 - trigger `updated_at`, storico contatti e audit log;
-- helper RLS `is_manager`, `current_internal_reference_id`, `can_access_contact`, `can_access_event`;
-- policy RLS per manager e riferimenti.
+- helper RLS `is_manager`, `can_access_contact`, `can_access_event`. La funzione storica `current_internal_reference_id` restituisce sempre `NULL`.
+- policy RLS per manager e autorizzatori.
 - tabella impostazioni `contact_languages` per alimentare il selettore lingua;
 - indice unico pieno su `contacts.legacy_access_id` per import idempotenti via PostgREST.
 - funzioni trigger aggiornate per attribuire autore a versioni contatto e audit anche nelle scritture server-side con service role.
 - campi legacy eventi e storico inviti, flag operativo per-evento e indici per import idempotente.
-- tabella `invitation_proposals`, stati pending/approved/excluded, audit e policy RLS per manager e referente assegnato.
+- tabella `invitation_proposals`, stati pending/approved/excluded, audit e policy RLS per manager e autorizzatore assegnato.
 - override controllato per consentire al manager di registrare decisioni sulle proposte ricevute verbalmente o via email.
 - funzioni RPC e indici per dashboard, ricerca contatti paginata e selezione candidati evento su dataset reale.
 - funzioni per esportare carica/istituzione da un contatto a un nuovo record, con modalita' trasferimento o copia.
@@ -269,7 +279,7 @@ Risultato persistente sul database self-hosted:
 - 13.439 relazioni `contact_references`.
 - i riferimenti legacy composti con virgola sono stati splittati in referenti atomici; i punti interrogativi nei nomi riferimento sono stati rimossi (`Vincenzo?` -> `Vincenzo`).
 
-I riferimenti interni hanno `first_name` e `last_name` separati, con `full_name` mantenuto sincronizzato. La pagina `/dashboard/references` mostra una tabella di consultazione; cliccando una riga si apre la scheda modificabile con i contatti associati. I riferimenti non collegati possono essere convertiti in utenti `reference` se hanno nome, cognome ed email valida.
+I riferimenti interni hanno `first_name` e `last_name` separati, con `full_name` mantenuto sincronizzato. La pagina `/dashboard/references` mostra una tabella di consultazione; cliccando una riga si apre la scheda modificabile con i contatti associati. La scheda non prevede la creazione o il collegamento di utenti.
 
 Le pagine che leggono molti record usano fetch paginato per evitare il limite PostgREST di 1000 righe per query.
 
@@ -301,24 +311,24 @@ Il nuovo flag `event_invitations.attention_flag`, con nota opzionale, e' relativ
 
 ## Autenticazione e provisioning utenti
 
-- La pagina `/login` richiede soltanto l'email: il ruolo non viene scelto dall'utente.
-- Solo email presenti in `profiles` con `active = true` possono richiedere un magic link.
+- Il ruolo è assegnato dal manager. L’accesso avviene con password o Google secondo la modalità dell’account.
+- Solo i profili attivi possono accedere.
 - Quando si fanno prove operative del login/magic link, non inviare mail di prova a `segreteriagenerale@santegidio.org`: usare `steorlando@gmail.com`.
-- Supabase genera il token; l'API route server invia il link tramite Gmail SMTP.
-- `/auth/callback` verifica il token e crea la sessione.
+- Per la gestione degli accessi e dei link di attivazione consultare `README.md`.
+- `/auth/callback` completa l’accesso tramite Google.
 - `/dashboard` e' protetta lato proxy e lato server.
-- Manager e riferimenti vedono navigazione coerente al proprio ruolo.
+- Manager e autorizzatori vedono le funzioni del proprio ruolo.
 - I manager gestiscono utenti autorizzati, ruoli e disattivazioni da `/dashboard/users`.
 - L'ultimo manager attivo non puo' essere disattivato o declassato.
 - Per aggiungere o aggiornare un utente autorizzato:
 
 ```bash
 npm run user:provision -- email@example.org manager Nome Cognome
-npm run user:provision -- email@example.org reference Nome Cognome
+npm run user:provision -- email@example.org authorizer Nome Cognome
 ```
 
 - Il comando crea, se necessario, l'utente Supabase Auth e fa upsert del profilo applicativo.
-- Variabili server necessarie per magic link e invii evento: `GMAIL_USER` e `GMAIL_APP_PASSWORD`.
+- Per i link di attivazione, gli invii e l’archiviazione consultare `README.md` e `POSTMARK.md`.
 - `APP_URL` definisce l'origine dei magic link: in Production deve essere `https://archivio-segreteria.segidio.org`, in Development `http://localhost:3000`.
 - In Preview `APP_URL` deve restare assente, cosi' ogni deployment usa automaticamente la propria origine Vercel.
 
@@ -408,7 +418,6 @@ Se non si riesce ad accedere, non inventare credenziali o workaround. Dire chiar
 - Ambiente staging.
 - Policy GDPR/data retention.
 - Segmenti evento nel MVP o post-MVP.
-- Permessi precisi dei riferimenti interni.
 
 ## Criterio di qualita'
 

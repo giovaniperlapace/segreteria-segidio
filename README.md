@@ -40,9 +40,17 @@ npm run lint
 npm run build
 ```
 
+## Ruoli e rubrica dal 17 dicembre 2026
+
+- **Manager** gestisce utenti, rubrica, eventi, proposte e inviti. Crea gli account in **Utenti e ruoli**.
+- **Autorizzatore** è il ruolo applicativo dedicato alle proposte di invito. Vede solo gli eventi per cui ha ricevuto proposte, consulta le relative schede in sola lettura e decide chi invitare. La gestione e l’invio degli inviti spettano al manager.
+- **Referente** è una persona censita nella rubrica dei referenti interni. I manager possono associarla a più contatti e usarla come filtro. La scheda del referente non è un account, non assegna permessi e non determina a chi arrivano le proposte.
+
+Il ruolo Autorizzatore si chiama `authorizer` nel codice. Il valore storico `reference` in `profiles.role` serve solo alla compatibilità del database. Non rappresenta una relazione con `internal_references`.
+
 ## Accesso alla Segreteria
 
-L’email autorizzata è il nome utente. Il manager crea il profilo da **Utenti e ruoli** oppure converte un referente. Collegare un referente a un profilo esistente lascia invariate le credenziali e non invia email.
+L’email autorizzata è il nome utente. Il manager sceglie il ruolo alla creazione del profilo.
 
 - **Imposta password** è la scelta predefinita. Il manager inserisce e conferma la password e la comunica direttamente all’utente tramite un canale sicuro. La password non è più visibile dopo la creazione. L’utente accede subito e può mantenere la password o cambiarla da **Il mio profilo → Cambia password** confermando quella attuale.
 - **Invia invito** invia un link tramite Postmark. Se l’invio fallisce, il profilo resta creato e il manager può usare **Reinvia invito** dopo un minuto.
@@ -65,7 +73,7 @@ Sul servizio Auth di Coolify impostare le seguenti variabili seguendo la [guida 
 | `GOTRUE_EXTERNAL_GOOGLE_SECRET` | Segreto del client in Coolify |
 | `GOTRUE_EXTERNAL_GOOGLE_REDIRECT_URI` | `https://supabase-segreteria.stefano-orlando.it/auth/v1/callback` |
 | `GOTRUE_URI_ALLOW_LIST` | Includere `https://archivio-segreteria.segidio.org/auth/callback` e, per il collaudo, `http://localhost:3000/auth/callback` |
-| `GOTRUE_DISABLE_SIGNUP` | `true` per riservare la creazione degli utenti agli amministratori |
+| `GOTRUE_DISABLE_SIGNUP` | `true` per riservare la creazione degli utenti ai manager |
 
 Tenere Google come unico provider OAuth e mantenere abilitato il provider email per le password. Dopo il riavvio di Auth verificare che `/auth/v1/settings` riporti Google abilitato e le registrazioni chiuse. L’app aggiorna la disponibilità del pulsante entro circa un minuto. Il client secret resta in Auth. Next.js usa `APP_URL` come origine attendibile per inviti e callback, con `VERCEL_URL` come alternativa in Preview. Ogni origine utilizzata deve essere autorizzata in Auth.
 

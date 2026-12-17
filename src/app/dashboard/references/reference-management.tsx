@@ -1,11 +1,9 @@
 "use client";
 
-import { NewAccountFields } from "../new-account-fields";
 import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   type ArchiveActionState,
-  convertReferenceToUserAction,
   createReferenceAction,
   deleteReferenceAction,
   loadReferenceContactsAction,
@@ -35,7 +33,6 @@ type Reference = {
   phone: string | null;
   notes: string | null;
   active: boolean;
-  linked_profile: boolean;
   contact_count: number;
 };
 
@@ -47,7 +44,7 @@ type ContactLoadState =
   | { status: "loaded"; contacts: AssociatedContact[]; message?: string }
   | { status: "error"; contacts: AssociatedContact[]; message: string };
 
-type SortKey = "first_name" | "last_name" | "email" | "phone" | "contact_count" | "active" | "linked_profile";
+type SortKey = "first_name" | "last_name" | "email" | "phone" | "contact_count" | "active";
 type SortDirection = "asc" | "desc";
 
 function CreateReferenceForm() {
@@ -110,16 +107,13 @@ function ReferenceRow({
 }) {
   const router = useRouter();
   const [state, action, pending] = useArchiveAction(updateReferenceAction);
-  const [convertState, convertAction, convertPending] = useArchiveAction(convertReferenceToUserAction);
   const [deleteState, deleteAction, deletePending] = useArchiveAction(deleteReferenceAction);
   const [showAllContacts, setShowAllContacts] = useState(false);
   const [selectedContactIds, setSelectedContactIds] = useState<Set<number>>(new Set());
   const [moveOperation, setMoveOperation] = useState<ContactMoveOperation | null>(null);
   const [targetReferenceId, setTargetReferenceId] = useState("");
-  const formId = `reference-${reference.id}`;
   const loadedContacts = contactLoad.contacts;
   const visibleContacts = showAllContacts ? loadedContacts : loadedContacts.slice(0, 50);
-  const accountLabel = reference.linked_profile ? "Collegato" : "Non collegato";
   const selectedCount = selectedContactIds.size;
   const allContactsSelected =
     loadedContacts.length > 0 && loadedContacts.every((contact) => selectedContactIds.has(contact.id));
@@ -166,13 +160,12 @@ function ReferenceRow({
   useEffect(() => {
     if (
       state.status !== "success" &&
-      convertState.status !== "success" &&
       deleteState.status !== "success"
     ) {
       return;
     }
     router.refresh();
-  }, [convertState.status, deleteState.status, router, state.status]);
+  }, [deleteState.status, router, state.status]);
 
   function toggleContactSelection(contactId: number) {
     setSelectedContactIds((current) => {
@@ -227,17 +220,6 @@ function ReferenceRow({
             <span className="line-clamp-2">{reference.notes || "—"}</span>
           </td>
           <td className="px-3 py-3 text-sm text-slate-700">{reference.contact_count}</td>
-          <td className="px-3 py-3">
-            <span
-              className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
-                reference.linked_profile
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-slate-100 text-slate-600"
-              }`}
-            >
-              {accountLabel}
-            </span>
-          </td>
           <td className="px-3 py-3 text-slate-700">{reference.active ? "Attivo" : "Disattivato"}</td>
           <td className="px-3 py-3 text-right">
             <button
@@ -255,13 +237,13 @@ function ReferenceRow({
       ) : null}
       {isOpen ? (
         <tr className="border-t border-slate-100 bg-[#fbfcff]">
-          <td colSpan={8} className="px-4 py-5">
+          <td colSpan={7} className="px-4 py-5">
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-semibold text-[#1b3272]">{reference.full_name}</h3>
                   <p className="mt-1 text-sm text-slate-600">
-                    {reference.contact_count} contatti attivi associati · {accountLabel}
+                    {reference.contact_count} contatti attivi associati
                   </p>
                 </div>
                 <button
@@ -273,7 +255,7 @@ function ReferenceRow({
                 </button>
               </div>
 
-              <form id={formId} action={action} className="space-y-4">
+              <form action={action} className="space-y-4">
                 <input type="hidden" name="referenceId" value={reference.id} />
                 <input type="hidden" name="fullName" value={reference.full_name} />
                 <div className="grid gap-3 md:grid-cols-4">
@@ -309,35 +291,9 @@ function ReferenceRow({
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
                   <SubmitButton pending={pending}>Salva modifiche</SubmitButton>
-                  {reference.linked_profile ? (
-                    <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-800">
-                      Account collegato
-                    </span>
-                  ) : null}
                   <ActionMessage state={state} />
                 </div>
               </form>
-
-              {!reference.linked_profile && (
-                <details className="rounded-xl border border-slate-200 p-3">
-                  <summary className="cursor-pointer text-sm font-semibold text-[#1b3272]">
-                    Crea o collega un autorizzatore
-                  </summary>
-                  <form className="mt-3 space-y-3" action={data => {
-                    const editor = document.getElementById(formId);
-                    if (!(editor instanceof HTMLFormElement) || !editor.reportValidity()) return;
-                    const fields = new FormData(editor);
-                    for (const key of ["referenceId", "fullName", "firstName", "lastName", "email"]) {
-                      data.set(key, String(fields.get(key) ?? ""));
-                    }
-                    convertAction(data);
-                  }}>
-                    <p className="text-sm text-slate-600">Verranno usati nome, cognome ed email indicati sopra.</p>
-                    <NewAccountFields pending={convertPending} reference />
-                  </form>
-                </details>
-              )}
-              <ActionMessage state={convertState} />
 
               <form
                 action={deleteAction}
@@ -604,7 +560,6 @@ export function ReferenceManagement({
 }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [accountFilter, setAccountFilter] = useState("all");
   const [sortKey, setSortKey] = useState<SortKey>("last_name");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [openReferenceId, setOpenReferenceId] = useState<number | null>(null);
@@ -633,18 +588,15 @@ export function ReferenceManagement({
         const matchesStatus =
           statusFilter === "all" ||
           (statusFilter === "active" ? reference.active : !reference.active);
-        const matchesAccount =
-          accountFilter === "all" ||
-          (accountFilter === "linked" ? reference.linked_profile : !reference.linked_profile);
-        return matchesSearch && matchesStatus && matchesAccount;
+        return matchesSearch && matchesStatus;
       })
       .sort((a, b) => {
         const aValue =
-          sortKey === "contact_count" || sortKey === "active" || sortKey === "linked_profile"
+          sortKey === "contact_count" || sortKey === "active"
             ? Number(a[sortKey])
             : String(a[sortKey] ?? "").toLowerCase();
         const bValue =
-          sortKey === "contact_count" || sortKey === "active" || sortKey === "linked_profile"
+          sortKey === "contact_count" || sortKey === "active"
             ? Number(b[sortKey])
             : String(b[sortKey] ?? "").toLowerCase();
 
@@ -652,7 +604,7 @@ export function ReferenceManagement({
         if (aValue > bValue) return direction;
         return 0;
       });
-  }, [accountFilter, deferredSearch, references, sortDirection, sortKey, statusFilter]);
+  }, [deferredSearch, references, sortDirection, sortKey, statusFilter]);
   const selectedReference = openReferenceId
     ? references.find((reference) => reference.id === openReferenceId) ?? null
     : null;
@@ -812,7 +764,7 @@ export function ReferenceManagement({
               {filteredReferences.length} di {references.length} referenti
             </p>
           </div>
-          <div className="grid w-full gap-2 sm:grid-cols-3 lg:max-w-3xl">
+          <div className="grid w-full gap-2 sm:grid-cols-2 lg:max-w-xl">
             <input
               type="search"
               value={search}
@@ -831,16 +783,6 @@ export function ReferenceManagement({
               <option value="active">Attivi</option>
               <option value="inactive">Disattivati</option>
             </select>
-            <select
-              value={accountFilter}
-              onChange={(event) => setAccountFilter(event.target.value)}
-              aria-label="Filtra per account"
-              className={inputClass}
-            >
-              <option value="all">Tutti gli account</option>
-              <option value="linked">Account collegato</option>
-              <option value="unlinked">Senza account</option>
-            </select>
           </div>
         </div>
         <div className="w-full overflow-hidden">
@@ -848,10 +790,9 @@ export function ReferenceManagement({
             <colgroup>
               <col className="w-[14%]" />
               <col className="w-[14%]" />
-              <col className="w-[18%]" />
-              <col className="w-[19%]" />
+              <col className="w-[24%]" />
+              <col className="w-[25%]" />
               <col className="w-[8%]" />
-              <col className="w-[12%]" />
               <col className="w-[8%]" />
               <col className="w-[7%]" />
             </colgroup>
@@ -876,11 +817,6 @@ export function ReferenceManagement({
                 <th className="px-3 py-3">
                   <button type="button" onClick={() => toggleSort("contact_count")}>
                     Contatti{sortLabel("contact_count")}
-                  </button>
-                </th>
-                <th className="px-3 py-3">
-                  <button type="button" onClick={() => toggleSort("linked_profile")}>
-                    Account{sortLabel("linked_profile")}
                   </button>
                 </th>
                 <th className="px-3 py-3">
@@ -911,7 +847,7 @@ export function ReferenceManagement({
               ))}
               {filteredReferences.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-500">
+                  <td colSpan={7} className="px-4 py-8 text-center text-sm text-slate-500">
                     Nessun referente trovato con i filtri selezionati.
                   </td>
                 </tr>

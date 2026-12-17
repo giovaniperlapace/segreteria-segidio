@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { requireProfile } from "@/lib/auth/profile";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireManager } from "@/lib/auth/profile";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import {
   loadContactsForExport,
@@ -39,11 +38,8 @@ function downloadResponse(buffer: Buffer | ArrayBuffer, name: string, contentTyp
 }
 
 export async function GET(request: NextRequest) {
-  const profile = await requireProfile();
-  const supabase =
-    profile.role === "manager"
-      ? createSupabaseServiceClient()
-      : await createSupabaseServerClient();
+  await requireManager();
+  const supabase = createSupabaseServiceClient();
   const type = parseContactExportType(request.nextUrl.searchParams.get("type") ?? "list");
   const format = parseExportFormat(request.nextUrl.searchParams.get("format") ?? "pdf");
 

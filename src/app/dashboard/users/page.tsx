@@ -33,7 +33,7 @@ export default async function UsersPage() {
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
               Crea gli utenti autorizzati, assegna il ruolo, gestisci gli accessi e scegli
               quali manager ricevono le notifiche delle risposte agli inviti.
-              Gli autorizzatori possono valutare le proposte anche senza contatti associati.
+              Gli autorizzatori vedono solo le proposte di invito assegnate e decidono chi invitare.
             </p>
           </div>
         </header>

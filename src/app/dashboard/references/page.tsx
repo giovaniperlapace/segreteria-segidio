@@ -38,7 +38,7 @@ export default async function ReferencesPage({
   const activeReferenceIds = [...selectedReferenceIds];
   const referencesQuery = supabase
     .from("internal_references")
-    .select("id,first_name,last_name,full_name,email,phone,notes,active,profile_id")
+    .select("id,first_name,last_name,full_name,email,phone,notes,active")
     .is("deleted_at", null)
     .order("active", { ascending: false })
     .order("last_name")
@@ -81,7 +81,7 @@ export default async function ReferencesPage({
         <header className="mb-8">
           <Link href="/dashboard" className="text-sm font-semibold text-[#d43c2f] hover:underline">← Dashboard</Link>
           <h1 className="mt-3 text-3xl font-semibold text-[#1b3272]">Referenti interni</h1>
-          <p className="mt-2 text-sm text-slate-600">Gestisci i referenti interni a cui assegnare i contatti. Gli autorizzatori si gestiscono in Utenti e ruoli. Il collegamento a un referente è facoltativo e consente di gestire i suoi contatti.</p>
+          <p className="mt-2 text-sm text-slate-600">Gestisci i referenti interni a cui assegnare i contatti. Per gli autorizzatori usa <Link href="/dashboard/users" className="font-semibold text-[#1b3272] underline">Utenti e ruoli</Link>.</p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <span className="text-sm font-medium text-slate-600">
               {showAllReferences
@@ -100,7 +100,6 @@ export default async function ReferencesPage({
           references={(referencesResult.data ?? []).map((reference) => ({
             ...reference,
             email: reference.email ? String(reference.email) : null,
-            linked_profile: Boolean(reference.profile_id),
             contact_count: counts.get(reference.id) ?? 0,
           }))}
           groups={(groupsResult.data ?? []).map((group) => ({

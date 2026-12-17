@@ -10,7 +10,7 @@ export default async function ProfilePage() {
     <main className="min-h-screen bg-[#f5f7fb] px-4 py-8">
       <div className="mx-auto max-w-2xl">
         <Link href="/dashboard" className="text-sm font-semibold text-[#d43c2f] hover:underline">
-          ← Dashboard
+          ← {profile.role === "manager" ? "Dashboard" : "Proposte di invito"}
         </Link>
         <h1 className="mt-3 text-3xl font-semibold text-[#1b3272]">Il mio profilo</h1>
         <p className="mt-3 font-semibold text-slate-800">

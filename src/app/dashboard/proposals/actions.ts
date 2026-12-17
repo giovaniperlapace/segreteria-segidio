@@ -5,6 +5,36 @@ import { requireProfile } from "@/lib/auth/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { ArchiveActionState } from "../archive-actions";
 
+export type ProposalContact = {
+  honorific_title: string | null;
+  first_name: string;
+  last_name: string;
+  institutional_role: string | null;
+  institution: string | null;
+  office_name: string | null;
+  city: string | null;
+  country: string | null;
+  email: string | null;
+  phone: string | null;
+  website: string | null;
+};
+
+function validId(id: number) {
+  return Number.isSafeInteger(id) && id > 0;
+}
+
+export async function proposalContactAction(eventId: number, proposalId: number): Promise<ProposalContact | null> {
+  const profile = await requireProfile();
+  if (profile.role !== "authorizer" || !validId(eventId) || !validId(proposalId)) return null;
+
+  const supabase = await createSupabaseServerClient();
+  const { data, error } = await supabase.rpc("my_proposal_contact", {
+    p_event_id: eventId, p_proposal_id: proposalId,
+  }).maybeSingle<ProposalContact>();
+  if (error) throw error;
+  return data;
+}
+
 export async function decideInvitationProposalAction(
   _previousState: ArchiveActionState,
   formData: FormData,
@@ -14,39 +44,37 @@ export async function decideInvitationProposalAction(
     return { status: "error", message: "Operazione riservata agli autorizzatori." };
   }
 
-  const ids = [...new Set(formData.getAll("proposalId").map(Number))];
   const eventId = Number(formData.get("eventId"));
-  const decision = formData.get("decision");
-  if (
-    !ids.length || ids.some((id) => !Number.isSafeInteger(id) || id <= 0) ||
-    !Number.isSafeInteger(eventId) || eventId <= 0 ||
-    (decision !== "approved" && decision !== "excluded")
-  ) {
-    return { status: "error", message: "Seleziona almeno una proposta e scegli una decisione." };
+  const approved = formData.getAll("approved").map(Number);
+  const excluded = formData.getAll("excluded").map(Number);
+  const ids = [...approved, ...excluded];
+  if (!validId(eventId) || !ids.length || !ids.every(validId) || new Set(ids).size !== ids.length) {
+    return { status: "error", message: "Controlla le scelte e riprova." };
   }
 
   try {
     const supabase = await createSupabaseServerClient();
-    const { data: count, error } = await supabase.rpc("decide_invitation_proposals", {
+    const { error } = await supabase.rpc("review_invitation_proposals", {
       p_event_id: eventId,
-      p_ids: ids,
-      p_decision: decision,
+      p_approved: approved,
+      p_excluded: excluded,
       p_note: String(formData.get("decisionNote") ?? "").trim() || null,
     });
     if (error?.message === "STALE_PROPOSALS") {
-      return { status: "error", message: "Selezione non più disponibile. Nessuna modifica salvata. Aggiorna la pagina." };
+      return { status: "error", message: "La lista è cambiata. Nessuna modifica salvata. Aggiorna la pagina." };
     }
     if (error) throw error;
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/proposals");
+    revalidatePath(`/dashboard/proposals/${eventId}`);
     revalidatePath(`/dashboard/events/${eventId}`);
     revalidatePath(`/dashboard/events/${eventId}/build`);
     return {
       status: "success",
-      message: `${decision === "approved" ? "Proposte approvate" : "Proposte escluse"}: ${count}.`,
+      message: `Scelte salvate. Da invitare ${approved.length} · Da escludere ${excluded.length}.`,
     };
   } catch (error) {
     console.error("Proposal decision failed", error);
-    return { status: "error", message: "Decisione non salvata. Riprova." };
+    return { status: "error", message: "Salvataggio non confermato. Aggiorna la pagina prima di riprovare." };
   }
 }

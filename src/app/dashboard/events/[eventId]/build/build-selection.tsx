@@ -251,8 +251,8 @@ export function BuildSelection({
           <SelectedContactInputs selectedIds={selectedIds} />
           <h2 className="text-lg font-semibold text-[#1b3272]">Proposte agli autorizzatori</h2>
           <p className="text-sm text-slate-600">
-            Ogni autorizzatore scelto riceve tutti i contatti selezionati nella sezione Proposte di invito,
-            anche se hanno altri referenti. Non vengono inviate email.
+            Ogni autorizzatore scelto vedrà tutti i nominativi selezionati nelle proposte di questo evento.
+            Potrà consultarne le schede in sola lettura. Non vengono inviate email.
           </p>
           <fieldset className="text-sm font-medium text-slate-700">
             <legend>Autorizzatori</legend>

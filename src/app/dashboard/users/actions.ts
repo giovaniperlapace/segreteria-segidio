@@ -40,13 +40,6 @@ function friendlyError(error: unknown) {
   if (message.includes("profiles_email_unique_idx")) {
     return "Esiste gia' un utente autorizzato con questa email.";
   }
-  if (message.includes("REFERENCE_ALREADY_LINKED")) {
-    return "Il referente selezionato e' gia' collegato a un altro utente.";
-  }
-  if (message.includes("REFERENCE_NOT_FOUND")) {
-    return "Il referente selezionato non esiste piu'.";
-  }
-
   console.error("User administration failed", error);
   return "Operazione non riuscita. Riprova o controlla i dati inseriti.";
 }
@@ -70,7 +63,6 @@ async function manageProfile(input: {
     target_last_name: input.lastName,
     target_role: input.role === "authorizer" ? AUTHORIZER_DB_ROLE : input.role,
     target_active: input.active,
-    target_reference_id: null,
     target_receives_response_notifications: input.receivesResponseNotifications,
   });
 

@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { requireProfile } from "@/lib/auth/profile";
+import { requireManager } from "@/lib/auth/profile";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import {
   ContactManagement,
@@ -197,11 +196,8 @@ export default async function ContactsPage({
 }: {
   searchParams?: Promise<ContactsSearchParams>;
 }) {
-  const profile = await requireProfile();
-  const supabase =
-    profile.role === "manager"
-      ? createSupabaseServiceClient()
-      : await createSupabaseServerClient();
+  const profile = await requireManager();
+  const supabase = createSupabaseServiceClient();
   const params = (await searchParams) ?? {};
   const page = parsePage(params);
   const openContactId = parsePositiveInteger(params, "contactId");
@@ -320,14 +316,12 @@ export default async function ContactsPage({
           <Link href="/dashboard" className="text-sm font-semibold text-[#d43c2f] hover:underline">← Dashboard</Link>
           <h1 className="mt-3 text-3xl font-semibold text-[#1b3272]">Contatti</h1>
           <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600">
-            {profile.role === "manager"
-              ? "Gestisci l'archivio, le associazioni e i dati mancanti."
-              : "Visualizza e aggiorna i contatti assegnati al tuo profilo."}
+            Gestisci l’archivio, le associazioni e i dati mancanti.
           </p>
-          {profile.role === "manager" && <Link href="/dashboard/contacts/disiscrizioni" prefetch={false}
+          <Link href="/dashboard/contacts/disiscrizioni" prefetch={false}
             className="mt-3 inline-block rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-[#1b3272] hover:border-[#1b3272]">
             Disiscrizioni dagli inviti
-          </Link>}
+          </Link>
         </header>
         <ContactManagement
           contacts={contactRecords}
@@ -342,7 +336,7 @@ export default async function ContactsPage({
             name: language.name,
             active: language.active,
           }))}
-          isManager={profile.role === "manager"}
+          isManager
           viewPreferenceKey={`contacts-view:${profile.id}`}
           totalContacts={totalContacts}
           page={page}

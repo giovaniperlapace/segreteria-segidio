@@ -38,12 +38,11 @@ export function PasswordFields({ initial = false }: { initial?: boolean }) {
   );
 }
 
-export function NewAccountFields({ pending, reference = false }: { pending: boolean; reference?: boolean }) {
+export function NewAccountFields({ pending }: { pending: boolean }) {
   const [mode, setMode] = useState("password");
   const options = [
     ["password", "Imposta password"],
     ["invite", "Invia invito"],
-    ...(reference ? [["link", "Collega account esistente"]] : []),
   ];
   return (
     <>
@@ -68,14 +67,12 @@ export function NewAccountFields({ pending, reference = false }: { pending: bool
           </>
         ) : (
           <p className="text-sm text-slate-600">
-            {mode === "invite"
-              ? "L’utente riceverà un link valido 24 ore per scegliere una password o accedere solo con Google."
-              : "Usa l’email di un autorizzatore già registrato. Le credenziali rimarranno invariate."}
+            L’utente riceverà un link valido 24 ore per scegliere una password o accedere solo con Google.
           </p>
         )}
       </fieldset>
       <SubmitButton pending={pending}>
-        {mode === "link" ? "Collega account" : mode === "invite" ? "Crea utente e invia invito" : "Crea utente con password"}
+        {mode === "invite" ? "Crea utente e invia invito" : "Crea utente con password"}
       </SubmitButton>
     </>
   );

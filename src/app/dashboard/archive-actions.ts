@@ -1,10 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { AUTHORIZER_DB_ROLE, requireManager, requireProfile } from "@/lib/auth/profile";
-import { provisionAuthUser } from "@/lib/auth/admin";
-import { initializeAccess } from "@/lib/auth/account";
-import { parseNewAccess } from "@/lib/auth/password";
+import { requireManager } from "@/lib/auth/profile";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -32,7 +29,6 @@ export type ContactHistoryActionState =
 
 const CONTACT_STATUSES = ["active", "standby"] as const;
 const CONTACT_PRIORITIES = ["standard", "important", "critical"] as const;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const CONTACT_COLUMNS =
   "id,legacy_access_old_archive_id,honorific_title,honorific_title_english,honorific_title_invitation,first_name,last_name,legacy_description,institutional_role,institutional_role_english,institutional_role_invitation,institution,legacy_salutation,email,email_2,phone,phone_home,phone_office_2,mobile_phone,fax,fax_home,telex_office,address_line,postal_code,city,country,home_address_line,home_postal_code,home_city,home_province,home_country,office_name,office_address_line,office_postal_code,office_city,office_province,office_country,spoken_language,spoken_language_2,invitation_language,translation_language,religion,legacy_organization_id,legacy_organization_name,legacy_office_site,mail_address_preference,legacy_contacts_raw,accompanist,legacy_archive_type,legacy_created_at,legacy_updated_at,legacy_invitation_group,website,website_2,notes,missing_data_notes,status,priority,created_at,updated_at";
 const HISTORY_LIMIT = 6;
@@ -89,12 +85,6 @@ function ids(formData: FormData, key: string) {
   return [...new Set(formData.getAll(key).map(Number).filter(Number.isSafeInteger))];
 }
 
-async function archiveClientForProfile(profile: { role: string }) {
-  return profile.role === "manager"
-    ? createSupabaseServiceClient()
-    : await createSupabaseServerClient();
-}
-
 function friendlyError(error: unknown) {
   const message =
     error instanceof Error
@@ -103,9 +93,6 @@ function friendlyError(error: unknown) {
         ? String(error.message)
         : String(error);
 
-  if (message.includes("AUTH_USER_CONFLICT")) {
-    return "Esiste già un account di autenticazione con questo indirizzo. Verifica l’identità prima di autorizzarlo.";
-  }
   if (message.includes("groups_active_name_unique_idx")) {
     return "Esiste gia' un gruppo attivo con questo nome.";
   }
@@ -117,15 +104,6 @@ function friendlyError(error: unknown) {
   }
   if (message.includes("row-level security")) {
     return "Non hai i permessi necessari per questa operazione.";
-  }
-  if (message.includes("profiles_email_unique_idx")) {
-    return "Esiste gia' un utente autorizzato con questa email.";
-  }
-  if (message.includes("REFERENCE_ALREADY_LINKED")) {
-    return "Questo referente e' gia' collegato a un altro utente.";
-  }
-  if (message.includes("REFERENCE_NOT_FOUND")) {
-    return "Il referente selezionato non esiste piu'.";
   }
   if (message.includes("POSITION_EXPORT_EMPTY")) {
     return "Seleziona almeno un dato da esportare.";
@@ -572,7 +550,7 @@ export async function createContactAction(
   const profile = await requireManager();
 
   try {
-    const supabase = await archiveClientForProfile(profile);
+    const supabase = createSupabaseServiceClient();
     const { data: contact, error } = await supabase
       .from("contacts")
       .insert({
@@ -604,7 +582,7 @@ export async function updateContactAction(
   _previousState: ArchiveActionState,
   formData: FormData,
 ): Promise<ArchiveActionState> {
-  const profile = await requireProfile();
+  const profile = await requireManager();
   const contactId = Number(text(formData, "contactId"));
 
   if (!Number.isSafeInteger(contactId)) {
@@ -612,22 +590,20 @@ export async function updateContactAction(
   }
 
   try {
-    const supabase = await archiveClientForProfile(profile);
+    const supabase = createSupabaseServiceClient();
     const { error } = await supabase
       .from("contacts")
       .update({ ...contactInput(formData), updated_by_profile_id: profile.id })
       .eq("id", contactId);
     if (error) throw error;
 
-    if (profile.role === "manager") {
-      await replaceAssociations(
-        supabase,
-        contactId,
-        ids(formData, "groupIds"),
-        ids(formData, "referenceIds"),
-        profile.id,
-      );
-    }
+    await replaceAssociations(
+      supabase,
+      contactId,
+      ids(formData, "groupIds"),
+      ids(formData, "referenceIds"),
+      profile.id,
+    );
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/contacts");
@@ -1035,102 +1011,6 @@ export async function moveReferenceContactsAction(
           ? `${movedCount} contatti copiati sul referente selezionato.`
           : `${movedCount} contatti trasferiti al referente selezionato.`,
     };
-  } catch (error) {
-    return { status: "error", message: friendlyError(error) };
-  }
-}
-
-export async function convertReferenceToUserAction(
-  _previousState: ArchiveActionState,
-  formData: FormData,
-): Promise<ArchiveActionState> {
-  const manager = await requireManager();
-  const referenceId = Number(text(formData, "referenceId"));
-  const { firstName, lastName, fullName } = referenceNameInput(formData);
-  const email = optionalText(formData, "email")?.toLowerCase() ?? "";
-  const missingFields = [
-    firstName ? null : "nome",
-    lastName ? null : "cognome",
-    EMAIL_PATTERN.test(email) ? null : "email valida",
-  ].filter(Boolean);
-
-  if (!Number.isSafeInteger(referenceId)) {
-    return { status: "error", message: "Referente non valido." };
-  }
-
-  if (missingFields.length > 0) {
-    return {
-      status: "error",
-      message: `Per convertire il referente in utente mancano: ${missingFields.join(", ")}.`,
-    };
-  }
-
-  try {
-    const service = createSupabaseServiceClient();
-    const { data: reference, error: referenceError } = await service
-      .from("internal_references")
-      .select("id,profile_id")
-      .eq("id", referenceId)
-      .maybeSingle();
-
-    if (referenceError) throw referenceError;
-    if (!reference) {
-      return { status: "error", message: "Il referente selezionato non esiste piu'." };
-    }
-    if (reference.profile_id) {
-      return { status: "error", message: "Questo referente e' gia' collegato a un utente." };
-    }
-
-    const { data: existingProfile, error: profileError } = await service
-      .from("profiles")
-      .select("id,role,active")
-      .eq("email", email)
-      .maybeSingle();
-
-    if (profileError) throw profileError;
-    if (existingProfile && existingProfile.role !== AUTHORIZER_DB_ROLE) {
-      return {
-        status: "error",
-        message: "Esiste gia' un utente con questa email, ma non è un autorizzatore.",
-      };
-    }
-
-    const linkExisting = formData.get("accessMode") === "link";
-    if (existingProfile && !linkExisting) {
-      return { status: "error", message: "Questo autorizzatore è già registrato. Scegli «Collega account esistente»." };
-    }
-    if (linkExisting && !existingProfile) {
-      return { status: "error", message: "Nessun account con questa email. Scegli come creare il nuovo utente." };
-    }
-    const access = existingProfile ? null : parseNewAccess(formData);
-    if (access && "error" in access) return { status: "error", message: access.error };
-
-    const targetProfileId = existingProfile?.id ?? (await provisionAuthUser(email)).id;
-
-    const { error } = await service.rpc("admin_manage_profile", {
-      actor_profile_id: manager.id,
-      target_profile_id: targetProfileId,
-      target_email: email,
-      target_first_name: firstName,
-      target_last_name: lastName,
-      target_role: AUTHORIZER_DB_ROLE,
-      target_active: true,
-      target_reference_id: referenceId,
-      target_receives_response_notifications: false,
-    });
-
-    if (error) throw error;
-
-    revalidatePath("/dashboard");
-    revalidatePath("/dashboard/users");
-    revalidatePath("/dashboard/references");
-    revalidatePath("/dashboard/contacts");
-
-    if (!access) {
-      return { status: "success", message: `${fullName} è stato collegato all’autorizzatore esistente.` };
-    }
-    const result = await initializeAccess(targetProfileId, email, access);
-    return { ...result, message: `Autorizzatore creato. ${result.message}` };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
   }

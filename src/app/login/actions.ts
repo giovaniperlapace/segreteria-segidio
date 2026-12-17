@@ -1,5 +1,6 @@
 "use server";
 
+import { passwordError } from "@/lib/auth/password";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { activeAccount, appOrigin, googleEnabled, issueLink, linkedAccount, setAccountPassword } from "@/lib/auth/account";
@@ -57,10 +58,8 @@ export async function loginAction(_state: string, form: FormData) {
       destination = url;
     } else {
       if (intent === "setup") {
-        if (password.length < 12 || Buffer.byteLength(password) > 72 || !password.trim()) {
-          return "Usa almeno 12 caratteri e al massimo 72 byte. Le lettere accentate possono occupare più byte.";
-        }
-        if (password !== form.get("confirm")) return "Le password non coincidono.";
+        const validation = passwordError(password, form.get("confirm"));
+        if (validation) return validation;
         const account = await setAccountPassword(token, password);
         if (!account) return expired;
         email = account.email;

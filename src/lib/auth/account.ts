@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
+import type { NewAccess } from "./password";
 import type { User } from "@supabase/supabase-js";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { sendAccountLink } from "@/lib/email/account-link";
@@ -102,6 +103,10 @@ async function claim(account: Account, method: "password" | "google", token: str
     .eq("profile_id", account.id).eq("method", account.method);
   if (token) {
     query = query.eq("link_digest", digest(token)).gt("expires_at", new Date().toISOString());
+  } else if (method === "password") {
+    // Admin setup is only for a newly created account with no invitation in flight.
+    if (account.method !== "pending") return false;
+    query = query.is("link_digest", null);
   }
   const { data, error } = await query.select("profile_id").maybeSingle();
   if (error) throw error;
@@ -110,7 +115,24 @@ async function claim(account: Account, method: "password" | "google", token: str
 
 export async function setAccountPassword(token: string, password: string) {
   const account = await linkedAccount(token);
-  if (!account) return null;
+  return account && writePassword(account, password, token);
+}
+
+export async function initializeAccess(profileId: string, email: string, access: NewAccess) {
+  if (access.mode === "invite") return inviteUser(profileId);
+  try {
+    const account = await activeAccount("id", profileId);
+    if (account?.method === "pending" && account.email === email &&
+        await writePassword(account, access.password, "")) {
+      return { status: "success" as const, message: "Password impostata. Comunicala direttamente all’utente. Nessuna email inviata." };
+    }
+  } catch {
+    // Never log credentials or automatically switch to email on failure.
+  }
+  return { status: "error" as const, message: "Impostazione della password non confermata. Controlla lo stato in Utenti e ruoli. Se necessario, puoi inviare un invito tra un minuto." };
+}
+
+async function writePassword(account: Account, password: string, token: string) {
   const { admin } = createSupabaseServiceClient().auth;
   const { data: { user }, error } = await admin.getUserById(account.id);
   if (error || user?.email?.toLowerCase() !== account.email) return null;

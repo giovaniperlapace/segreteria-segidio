@@ -42,8 +42,10 @@ npm run build
 
 ## Accesso alla Segreteria
 
-L’email autorizzata è il nome utente. Il manager crea il profilo da **Utenti e ruoli** oppure converte un referente. Per un nuovo profilo l’app invia automaticamente un invito Postmark. Se l’invio fallisce, il profilo resta creato e il manager può usare **Reinvia invito** dopo un minuto. Collegare un referente a un profilo già esistente non genera un altro invito.
+L’email autorizzata è il nome utente. Il manager crea il profilo da **Utenti e ruoli** oppure converte un referente. Collegare un referente a un profilo esistente lascia invariate le credenziali e non invia email.
 
+- **Imposta password** è la scelta predefinita. Il manager inserisce e conferma la password e la comunica direttamente all’utente tramite un canale sicuro. La password non è più visibile dopo la creazione. L’utente accede subito e può mantenere la password o cambiarla da **Il mio profilo → Cambia password** confermando quella attuale.
+- **Invia invito** invia un link tramite Postmark. Se l’invio fallisce, il profilo resta creato e il manager può usare **Reinvia invito** dopo un minuto.
 - Il link di attivazione dura 24 ore. La prima password deve avere almeno 12 caratteri e non superare 72 byte. Il salvataggio avvia anche la sessione.
 - Chi sceglie Google al primo accesso usa sempre Google con lo stesso indirizzo verificato. L’app esclude questi profili dal recupero password. Chi ha già impostato la password può usare anche Google.
 - Gli utenti che prima accedevano via email possono usare **Prima password o password dimenticata?** oppure Google. Dopo l’attivazione via password, lo stesso comando invia un link di recupero valido un’ora.

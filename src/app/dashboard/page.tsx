@@ -824,7 +824,11 @@ export default async function DashboardPage() {
                 </p>
               </div>
             </div>
-            <LogoutButton />
+            <nav className="flex flex-wrap items-center gap-4 text-sm font-semibold text-[#1b3272]">
+              {isManager && <Link className="hover:underline" href="/dashboard/users">Utenti e ruoli</Link>}
+              <Link className="hover:underline" href="/dashboard/profile">Il mio profilo</Link>
+              <LogoutButton />
+            </nav>
           </header>
 
           {isManager ? (

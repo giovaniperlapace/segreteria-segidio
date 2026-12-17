@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { AUTHORIZER_DB_ROLE, isAppRole, requireManager, type AppRole } from "@/lib/auth/profile";
-import { provisionInvitedUser } from "@/lib/auth/admin";
-import { inviteUser } from "@/lib/auth/account";
+import { provisionAuthUser } from "@/lib/auth/admin";
+import { initializeAccess, inviteUser } from "@/lib/auth/account";
+import { parseNewAccess } from "@/lib/auth/password";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 export type UserActionState = {
@@ -97,6 +98,9 @@ export async function createUserAction(
     };
   }
 
+  const access = parseNewAccess(formData);
+  if ("error" in access) return { status: "error", message: access.error };
+
   try {
     const service = createSupabaseServiceClient();
     const { data: existingProfile, error: profileError } = await service
@@ -113,7 +117,7 @@ export async function createUserAction(
       };
     }
 
-    const authUser = await provisionInvitedUser(email);
+    const authUser = await provisionAuthUser(email);
 
     await manageProfile({
       actorProfileId: manager.id,
@@ -128,8 +132,8 @@ export async function createUserAction(
 
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/users");
-    const invitation = await inviteUser(authUser.id);
-    return { ...invitation, message: `Utente creato. ${invitation.message}` };
+    const result = await initializeAccess(authUser.id, email, access);
+    return { ...result, message: `Utente creato. ${result.message}` };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
   }

@@ -33,7 +33,7 @@ export async function findAuthUserByEmail(email: string): Promise<User | null> {
 }
 
 // Never grant a role to an unrelated self-registered Auth record with a pre-set password.
-export async function provisionInvitedUser(email: string) {
+export async function provisionAuthUser(email: string) {
   const existing = await findAuthUserByEmail(email);
   if (existing) {
     if (!existing.app_metadata.segidio_invited || existing.last_sign_in_at) {

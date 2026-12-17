@@ -16,8 +16,9 @@ export default function PrivacyPage() {
         <h2 className="text-xl font-semibold text-[#1b3272]">Quali dati usa il login</h2>
         <p>
           Il profilo contiene nome, cognome, indirizzo email, ruolo e stato di attivazione.
-          Supabase Auth gestisce l’autenticazione. Se scegli una password, il servizio ne conserva
-          una rappresentazione crittografica. Postmark riceve l’indirizzo email e il contenuto dei
+          L’amministratore può assegnarti una password alla creazione dell’account.
+          Puoi cambiarla in qualsiasi momento dal tuo profilo. Supabase Auth gestisce
+          l’autenticazione e conserva una rappresentazione crittografica della password. Postmark riceve l’indirizzo email e il contenuto dei
           messaggi di attivazione e recupero per poterli consegnare.
         </p>
         <h2 className="text-xl font-semibold text-[#1b3272]">Se accedi con Google</h2>

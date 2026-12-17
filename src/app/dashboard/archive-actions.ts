@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { AUTHORIZER_DB_ROLE, requireManager, requireProfile } from "@/lib/auth/profile";
-import { provisionInvitedUser } from "@/lib/auth/admin";
-import { inviteUser } from "@/lib/auth/account";
+import { provisionAuthUser } from "@/lib/auth/admin";
+import { initializeAccess } from "@/lib/auth/account";
+import { parseNewAccess } from "@/lib/auth/password";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -1094,7 +1095,17 @@ export async function convertReferenceToUserAction(
       };
     }
 
-    const targetProfileId = existingProfile?.id ?? (await provisionInvitedUser(email)).id;
+    const linkExisting = formData.get("accessMode") === "link";
+    if (existingProfile && !linkExisting) {
+      return { status: "error", message: "Questo autorizzatore è già registrato. Scegli «Collega account esistente»." };
+    }
+    if (linkExisting && !existingProfile) {
+      return { status: "error", message: "Nessun account con questa email. Scegli come creare il nuovo utente." };
+    }
+    const access = existingProfile ? null : parseNewAccess(formData);
+    if (access && "error" in access) return { status: "error", message: access.error };
+
+    const targetProfileId = existingProfile?.id ?? (await provisionAuthUser(email)).id;
 
     const { error } = await service.rpc("admin_manage_profile", {
       actor_profile_id: manager.id,
@@ -1115,11 +1126,11 @@ export async function convertReferenceToUserAction(
     revalidatePath("/dashboard/references");
     revalidatePath("/dashboard/contacts");
 
-    if (existingProfile) {
+    if (!access) {
       return { status: "success", message: `${fullName} è stato collegato all’autorizzatore esistente.` };
     }
-    const invitation = await inviteUser(targetProfileId);
-    return { ...invitation, message: `Autorizzatore creato. ${invitation.message}` };
+    const result = await initializeAccess(targetProfileId, email, access);
+    return { ...result, message: `Autorizzatore creato. ${result.message}` };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
   }

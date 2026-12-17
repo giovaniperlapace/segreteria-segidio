@@ -9,6 +9,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { NewAccountFields } from "../new-account-fields";
 import { INTERACTION_FINISHED_EVENT } from "@/app/pending-interaction-feedback";
 import {
   createUserAction,
@@ -111,7 +112,16 @@ function SubmitButton({
 function CreateUserForm() {
   const [role, setRole] = useState<ManagedUser["role"]>("authorizer");
   const [receivesResponseNotifications, setReceivesResponseNotifications] = useState(false);
-  const [state, action, pending] = useActionState(createUserAction, INITIAL_STATE);
+  const [creation, setCreation] = useState(0);
+  const [state, action, pending] = useActionState(async (previous: UserActionState, data: FormData) => {
+    const result = await createUserAction(previous, data);
+    if (result.status === "success") {
+      setRole("authorizer");
+      setReceivesResponseNotifications(false);
+      setCreation(value => value + 1);
+    }
+    return result;
+  }, INITIAL_STATE);
 
   return (
     <form action={action} className="space-y-3">
@@ -175,10 +185,8 @@ function CreateUserForm() {
           {role !== "manager" ? " (disponibile solo per i manager)" : ""}
         </span>
       </label>
-      <div className="flex flex-wrap items-center gap-3">
-        <SubmitButton pending={pending}>Crea utente e invia invito</SubmitButton>
-        <ActionMessage state={state} />
-      </div>
+      <NewAccountFields key={creation} pending={pending} />
+      <ActionMessage state={state} />
     </form>
   );
 }

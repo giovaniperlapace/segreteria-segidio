@@ -1,5 +1,6 @@
 "use client";
 
+import { NewAccountFields } from "../new-account-fields";
 import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
@@ -312,28 +313,31 @@ function ReferenceRow({
                     <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-800">
                       Account collegato
                     </span>
-                  ) : (
-                    <button
-                      type="submit"
-                      formAction={convertAction}
-                      disabled={convertPending}
-                      aria-busy={convertPending}
-                      className="inline-flex items-center gap-2 rounded-xl border border-[#1b3272] px-3 py-2.5 text-sm font-semibold text-[#1b3272] transition hover:bg-[#1b3272]/10 disabled:cursor-wait disabled:opacity-60"
-                    >
-                      {convertPending ? (
-                        <>
-                          <PendingSpinner />
-                          <span>Conversione...</span>
-                        </>
-                      ) : (
-                        "Collega un autorizzatore e invitalo se nuovo"
-                      )}
-                    </button>
-                  )}
+                  ) : null}
                   <ActionMessage state={state} />
-                  <ActionMessage state={convertState} />
                 </div>
               </form>
+
+              {!reference.linked_profile && (
+                <details className="rounded-xl border border-slate-200 p-3">
+                  <summary className="cursor-pointer text-sm font-semibold text-[#1b3272]">
+                    Crea o collega un autorizzatore
+                  </summary>
+                  <form className="mt-3 space-y-3" action={data => {
+                    const editor = document.getElementById(formId);
+                    if (!(editor instanceof HTMLFormElement) || !editor.reportValidity()) return;
+                    const fields = new FormData(editor);
+                    for (const key of ["referenceId", "fullName", "firstName", "lastName", "email"]) {
+                      data.set(key, String(fields.get(key) ?? ""));
+                    }
+                    convertAction(data);
+                  }}>
+                    <p className="text-sm text-slate-600">Verranno usati nome, cognome ed email indicati sopra.</p>
+                    <NewAccountFields pending={convertPending} reference />
+                  </form>
+                </details>
+              )}
+              <ActionMessage state={convertState} />
 
               <form
                 action={deleteAction}

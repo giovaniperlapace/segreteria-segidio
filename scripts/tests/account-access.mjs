@@ -28,6 +28,7 @@ const client = {
       select() { return this; },
       update(values) { update = values; return this; },
       eq(key, value) { checks.push(() => row[key] === value); return this; },
+      is(key, value) { return this.eq(key, value); },
       lt(key, value) { checks.push(() => row[key] < value); return this; },
       gt(key, value) { checks.push(() => row[key] > value); return this; },
       async maybeSingle() {
@@ -125,4 +126,47 @@ assert.match(outbox.at(-1).html, /mode=reset#/);
 assert.equal(await account.acceptGoogle(user, latestToken()), false);
 assert.ok(await account.setAccountPassword(latestToken(), "fixture2"));
 assert.equal(passwordWrites, 2);
-console.log("Account access: activation, expiry, replay, Google, wrong identity, disabled users and recovery passed.");
+const { parseNewAccess } = load("lib/auth/password.ts", { "server-only": {} });
+const form = new FormData();
+assert.ok(parseNewAccess(form).error);
+form.set("accessMode", "invite");
+assert.deepEqual(parseNewAccess(form), { mode: "invite" });
+form.set("accessMode", "password");
+for (const invalid of ["short", " ".repeat(15), "à".repeat(37)]) {
+  form.set("password", invalid);
+  form.set("confirm", invalid);
+  assert.ok(parseNewAccess(form).error);
+}
+const chosen = "  new user fixture  ";
+form.set("password", chosen);
+assert.ok(parseNewAccess(form).error);
+form.set("confirm", chosen);
+const access = parseNewAccess(form);
+assert.deepEqual(access, { mode: "password", password: chosen });
+const initialize = () => account.initializeAccess(profile.id, profile.email, access);
+const sent = outbox.length;
+for (const method of ["password", "google", "legacy", "setting_password"]) {
+  record.method = method;
+  assert.equal((await initialize()).status, "error");
+}
+record.method = "pending";
+assert.equal((await account.initializeAccess(profile.id, "other@example.org", access)).status, "error");
+profile.active = false;
+assert.equal((await initialize()).status, "error");
+profile.active = true;
+assert.equal(passwordWrites, 2);
+const results = await Promise.all([initialize(), initialize()]);
+assert.equal(results.filter(result => result.status === "success").length, 1);
+assert.ok(!JSON.stringify(results).includes(chosen));
+assert.equal(record.method, "password");
+assert.equal(passwordWrites, 3);
+assert.equal(outbox.length, sent);
+assert.equal(await account.acceptGoogle(user, ""), true);
+assert.equal(record.method, "password");
+record.method = "pending";
+assert.equal((await account.initializeAccess(profile.id, profile.email, { mode: "invite" })).status, "success");
+assert.equal(outbox.length, sent + 1);
+assert.equal((await initialize()).status, "error");
+assert.ok(await account.linkedAccount(latestToken()));
+assert.equal(passwordWrites, 3);
+console.log("Account access: admin creation, invitations, expiry, replay, Google, wrong identity, disabled users and recovery passed.");

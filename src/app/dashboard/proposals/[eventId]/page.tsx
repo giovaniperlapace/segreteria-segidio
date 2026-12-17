@@ -10,7 +10,7 @@ export default async function ProposalEventPage({ params }: { params: Promise<{ 
   if (!Number.isSafeInteger(eventId) || eventId <= 0) redirect("/dashboard/proposals");
   const supabase = await createSupabaseServerClient();
   const proposals = await fetchAllSupabaseRows<ProposalRecord>(() => supabase
-    .rpc("my_invitation_proposals").eq("event_id", eventId).order("contact_name").order("id"));
+    .rpc("my_event_proposals_with_groups", { p_event_id: eventId }).order("contact_name").order("id"));
   const event = proposals[0];
   if (!event) redirect("/dashboard/proposals");
 

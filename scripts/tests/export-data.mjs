@@ -69,7 +69,7 @@ const fixtures = {
   event_invitations: ids.slice(0, 1205).map(id => ({ id, event_id: 492, contact_id: id,
     response_recorded_by_profile_id: fixtureProfileId(id), contacts: fixtureContacts[id - 1],
     part_responses: [], invitation_status: 'invited', response_status: 'no_response', attendance_status: 'unknown' })),
-  invitation_proposals: ids.slice(1205, 2310).map(id => ({ id, event_id: 492, contact_id: id,
+  current_invitation_proposals: ids.slice(1205, 2310).map(id => ({ id, event_id: 492, contact_id: id,
     status: 'pending', contacts: fixtureContacts[id - 1], authorizer: { full_name: 'Authorizer' } })),
   profiles: ids.slice(0, 1205).map(id => ({ id: fixtureProfileId(id), full_name: `Profile ${id}` })),
   groups: ids.slice(0, 1105).map(id => ({ id, name: `Group ${id}` })),

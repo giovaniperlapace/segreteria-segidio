@@ -113,18 +113,31 @@ begin
   exception when others then if sqlerrm <> 'STALE_PROPOSALS' then raise; end if; end;
 end$$;
 reset role;
+select set_config('test.lost_id',(select id::text from public.invitation_proposals
+  where event_id=-1 and contact_id=-1 and status='pending'),true);
 select set_config('test.other_id',(select id::text from public.invitation_proposals where event_id=-2),true);
 set local role authenticated;
 set local request.jwt.claims = '{"sub":"10000000-0000-0000-0000-000000000003"}';
 do $$begin
   assert not exists(select from public.my_proposal_contact(-2,current_setting('test.other_id')::bigint));
-  assert (select count(*) from public.my_invitation_proposals() where status='pending') = 2;
+  -- Both the approval and the exclusion by A close B's assignments.
+  assert not exists(select from public.my_invitation_proposals());
+  assert not exists(select from public.invitation_proposals);
+  assert not exists(select from public.my_proposal_events());
+  assert not exists(select from public.my_proposal_contact(-1,current_setting('test.lost_id')::bigint));
+  assert not exists(select from public.my_proposal_edit_fields(-1,current_setting('test.lost_id')::bigint));
+  update public.invitation_proposals set status='excluded',decided_by_profile_id=auth.uid(),decided_at=now()
+    where id=current_setting('test.lost_id')::bigint;
+  assert not found;
+  begin
+    perform public.review_invitation_proposals(-1,'{}',array[current_setting('test.lost_id')::bigint],null);
+    raise exception 'stale opposite decision accepted';
+  exception when others then if sqlerrm <> 'STALE_PROPOSALS' then raise; end if; end;
   begin
     perform public.decide_invitation_proposals(-2,array[current_setting('test.other_id')::bigint],'approved',null);
     raise exception 'other authorizer decision';
   exception when others then if sqlerrm <> 'STALE_PROPOSALS' then raise; end if; end;
-  assert (select count(*) from public.my_proposal_events()) = 1;
-  assert public.review_invitation_proposals(-1,array(select id from public.my_invitation_proposals()),'{}',null) = 2;
+
 end$$;
 reset role;
 update public.profiles set active=false where id='10000000-0000-0000-0000-000000000003';
@@ -136,7 +149,10 @@ do $$begin
 end$$;
 reset role;
 do $$begin
-  assert (select count(*) from public.invitation_proposals where event_id=-1 and status='approved')=3;
+  assert (select count(*) from public.invitation_proposals where event_id=-1 and status='approved')=1;
+  assert (select count(*) from public.invitation_proposals where event_id=-1 and status='excluded')=1;
+  assert not exists(select from public.current_invitation_proposals where event_id=-1 and status='pending');
+  assert (select count(*) from public.invitation_proposals where event_id=-1)=4;
   assert (select count(*) from public.contact_references where contact_id in (-1,-2))=1;
   assert not exists(select from public.event_invitations where event_id=-1);
   assert exists(select from public.audit_logs where table_name='invitation_proposals' and action='update'

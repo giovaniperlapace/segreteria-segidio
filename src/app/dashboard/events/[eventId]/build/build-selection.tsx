@@ -251,8 +251,8 @@ export function BuildSelection({
           <SelectedContactInputs selectedIds={selectedIds} />
           <h2 className="text-lg font-semibold text-[#1b3272]">Proposte agli autorizzatori</h2>
           <p className="text-sm text-slate-600">
-            Ogni autorizzatore scelto vedrà tutti i nominativi selezionati nelle proposte di questo evento.
-            Potrà consultarne le schede in sola lettura. Non vengono inviate email.
+            Se assegni un nominativo a più autorizzatori, vale la prima decisione salvata per questo evento.
+            Il nominativo scompare dalle altre liste di valutazione. Non vengono inviate email.
           </p>
           <fieldset className="text-sm font-medium text-slate-700">
             <legend>Autorizzatori</legend>
@@ -289,14 +289,14 @@ export function BuildSelection({
         </form>
       </div>
 
-      <form action={approvedAction} className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+      <form id="approvate" action={approvedAction} className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
         <input type="hidden" name="eventId" value={eventId} />
           <PartSelection parts={parts} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-emerald-900">Proposte approvate</h2>
             <p className="mt-1 text-sm text-emerald-800">
-              {approvedProposalCount} approvazioni registrate. Basta un’approvazione per contatto. Ogni contatto viene aggiunto una sola volta, senza inviare email.
+              {approvedProposalCount} approvazioni registrate. {parts.length ? "Per ogni contatto saranno incluse solo le parti selezionate e approvate. Le approvazioni generali valgono per tutte le parti selezionate." : "Vale la prima decisione salvata."} Ogni contatto viene aggiunto una sola volta, senza inviare email.
             </p>
           </div>
           <SubmitButton pending={approvedPending}>Trasforma in inviti</SubmitButton>

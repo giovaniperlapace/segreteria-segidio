@@ -195,7 +195,7 @@ export async function searchInvitationContactsAction(
       .eq("event_id", eventId)
       .in("contact_id", candidateIds),
     supabase
-      .from("invitation_proposals")
+      .from("current_invitation_proposals")
       .select("contact_id")
       .eq("event_id", eventId)
       .eq("status", "pending")
@@ -423,7 +423,7 @@ export async function bulkCreateProposalsAction(
     revalidatePath("/dashboard/proposals");
     return {
       status: "success",
-      message: `Nuove proposte assegnate: ${inserted}. Già presenti: ${duplicates}.`,
+      message: `Nuove proposte assegnate: ${inserted}. Già assegnate o decise: ${duplicates}.`,
     };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
@@ -445,22 +445,31 @@ export async function addApprovedProposalsAction(
     const supabase = createSupabaseServiceClient();
     const partResponses = await selectedPartsForInvitation(eventId, formData);
     const approved = await fetchAllSupabaseRows(() => supabase
-      .from("invitation_proposals")
-      .select("contact_id,contacts!inner(id)")
+      .from("current_invitation_proposals")
+      .select("contact_id,part_decisions,contacts!inner(id)")
       .is("contacts.deleted_at", null)
       .eq("event_id", eventId)
       .eq("status", "approved")
       .order("id"));
 
-    const contactIds = [...new Set((approved ?? []).map((row) => Number(row.contact_id)))];
+    const allowed = new Map<number, Set<string>>();
+    for (const row of approved) {
+      const id = Number(row.contact_id);
+      const ids = allowed.get(id) ?? new Set<string>();
+      for (const part of partResponses) {
+        if (!row.part_decisions || row.part_decisions[part.id] === true) ids.add(part.id);
+      }
+      allowed.set(id, ids);
+    }
+    const contactIds = [...allowed.keys()].filter(id => !partResponses.length || allowed.get(id)?.size);
     if (contactIds.length === 0) {
-      return { status: "error", message: "Non ci sono proposte approvate da trasformare in inviti." };
+      return { status: "error", message: "Non ci sono proposte approvate per la selezione corrente." };
     }
 
     const { error } = await supabase.from("event_invitations").upsert(
       contactIds.map((contactId) => ({
         event_id: eventId,
-        part_responses: partResponses,
+        part_responses: partResponses.filter(part => allowed.get(contactId)?.has(part.id)),
         contact_id: contactId,
         invitation_status: "selected",
         response_status: "no_response",
@@ -668,7 +677,7 @@ export async function bulkUpdateInvitationStatusAction(
     let proposalRows: Array<{ id: number; contact_id: number }> = [];
     if (proposalContactIds.length > 0) {
       const { data, error } = await supabase
-        .from("invitation_proposals")
+        .from("current_invitation_proposals")
         .select("id, contact_id")
         .eq("event_id", eventId)
         .eq("status", "pending")
@@ -1177,7 +1186,7 @@ export async function bulkRemoveInvitationsAction(
 
     if (proposalIds.length > 0) {
       const { data: proposalRows, error: proposalRowsError } = await supabase
-        .from("invitation_proposals")
+        .from("current_invitation_proposals")
         .select("id,contact_id")
         .eq("event_id", eventId)
         .eq("status", "pending")

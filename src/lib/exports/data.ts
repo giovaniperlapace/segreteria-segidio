@@ -1,3 +1,4 @@
+import { groupOpenProposals } from "@/lib/invitations/proposal-list";
 import { describeParts, type EventPart, type PartResponse } from "@/lib/invitations/event-parts";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { fetchAllSupabaseRows, fetchSupabaseRowsForIds } from "@/lib/supabase/fetch-all";
@@ -44,6 +45,7 @@ export const RESPONSE_LABELS = {
 } as const;
 
 export const INVITATION_STATUS_LABELS = {
+  approved: "Approvato",
   pending_approval: "Da approvare",
   draft: "Bozza",
   proposed: "Proposto",
@@ -221,6 +223,7 @@ export type EventInvitationExportRow = {
   attentionNote: string | null;
   notes: string | null;
   responseNote: string | null;
+  authorizedParts?: EventPart[];
   partResponses?: PartResponse[];
   partsSummary?: string;
   eventParts?: EventPart[];
@@ -264,12 +267,12 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
   const [invitations, proposals, options] = await Promise.all([
     fetchAllSupabaseRows(() => invitationsQuery),
     fetchAllSupabaseRows(() => supabase
-      .from("invitation_proposals")
+      .from("current_invitation_proposals")
       .select(
-        `id,event_id,contact_id,authorizer_profile_id,status,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
+        `id,event_id,contact_id,authorizer_profile_id,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
       )
       .eq("event_id", eventId)
-      .eq("status", "pending").order("id")),
+      .in("status", ["pending", "approved"]).order("id")),
     loadExportOptions(supabase),
   ]);
 
@@ -374,34 +377,20 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
   });
 
   const invitedContactIds = new Set(invitationRows.map((row) => row.contactId));
-  const proposalsByContact = new Map<number, { ids: number[]; references: string[]; note: string | null; contact: ContactRecord }>();
-  for (const proposal of proposals) {
-    const contactId = Number(proposal.contact_id);
-    if (invitedContactIds.has(contactId)) continue;
-    const contact = Array.isArray(proposal.contacts) ? proposal.contacts[0] : proposal.contacts;
-    const authorizer = Array.isArray(proposal.authorizer)
-      ? proposal.authorizer[0]
-      : proposal.authorizer;
-    const current = proposalsByContact.get(contactId) ?? ({
-      ids: [],
-      references: [],
-      note: proposal.manager_note,
-      contact: decorateContact(contact as ContactRecord),
-    } as { ids: number[]; references: string[]; note: string | null; contact: ContactRecord });
-    current.ids.push(Number(proposal.id));
-    if (authorizer?.full_name) current.references.push(String(authorizer.full_name));
-    proposalsByContact.set(contactId, current);
-  }
-  const proposalRows = [...proposalsByContact.entries()].map(([contactId, proposal]) => ({
+  const proposalRows = groupOpenProposals(proposals, invitedContactIds, event.parts).map(proposal => {
+    const raw = proposal.first.contacts;
+    return { ...proposal, contact: decorateContact((Array.isArray(raw) ? raw[0] : raw) as ContactRecord) };
+  }).map(proposal => ({
     rowType: "proposal",
     invitationId: null,
     proposalIds: proposal.ids,
     contact: proposal.contact,
-    contactId,
+    contactId: proposal.contactId,
     contactName: contactDisplayName(proposal.contact),
     contactDetail: [proposal.contact.institutional_role, proposal.contact.institution].filter(Boolean).join(" - "),
     contactEmail: proposal.contact.email ?? proposal.contact.email_2 ?? null,
-    invitationStatus: "pending_approval",
+    invitationStatus: proposal.status,
+    authorizedParts: proposal.authorized,
     responseStatus: "no_response",
     attendanceStatus: "unknown",
     attentionFlag: false,
@@ -417,7 +406,7 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
     invitedAt: null,
     responseRecordedAt: null,
     responseRecordedByName: null,
-    approvalReferences: [...new Set(proposal.references)].sort((a, b) => a.localeCompare(b, "it")),
+    approvalReferences: proposal.references,
   })) satisfies EventInvitationExportRow[];
 
   return {
@@ -440,7 +429,7 @@ export async function loadNotInvitedContactsForEvent(supabase: SupabaseClient, e
         .order("first_name").order("id"),
     ),
     fetchAllSupabaseRows(() => supabase.from("event_invitations").select("contact_id").eq("event_id", eventId).order("id")),
-    fetchAllSupabaseRows(() => supabase.from("invitation_proposals").select("contact_id").eq("event_id", eventId).eq("status", "pending").order("id")),
+    fetchAllSupabaseRows(() => supabase.from("current_invitation_proposals").select("contact_id").eq("event_id", eventId).in("status", ["pending", "approved"]).order("id")),
     loadExportOptions(supabase),
   ]);
   const excludedIds = new Set([

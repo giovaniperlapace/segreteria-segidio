@@ -75,8 +75,11 @@ export async function GET(
   const exclusivePart = request.nextUrl.searchParams.get("exclusivePart") === "1";
   const parts = eventData.event.parts as EventPart[];
   if (partId && !parts.some(part => part.id === partId)) notFound();
-  const rows = (eventData.rows as EventInvitationExportRow[]).filter(row => matchesGroup(row.contact) && (!partId || (row.partResponses?.some(r => r.id === partId) && (!exclusivePart || row.partResponses.length === 1)))).map(row => {
-    if (!partId) return row;
+  const rows = (eventData.rows as EventInvitationExportRow[]).filter(row => {
+    const selected = row.authorizedParts ?? row.partResponses;
+    return matchesGroup(row.contact) && (!partId || (selected?.some(r => r.id === partId) && (!exclusivePart || selected.length === 1)));
+  }).map(row => {
+    if (!partId || row.rowType === "proposal") return row;
     const responses = row.partResponses!.filter(r => r.id === partId);
     const response = responses[0];
     return { ...row, partResponses: responses, partsSummary: describeParts(parts, responses), responseStatus: response.response === 'delegated' ? 'attending' as const : response.response };

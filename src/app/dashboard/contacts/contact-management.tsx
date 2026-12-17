@@ -979,31 +979,16 @@ function ReferenceFilter({
   );
 }
 
-function ContactFields({
-  contact,
-  groups,
-  references,
-  languages,
-  isManager,
-}: {
-  contact?: ContactRecord;
-  groups: Option[];
-  references: Option[];
-  languages: LanguageOption[];
-  isManager: boolean;
-}) {
-  const groupInputId = useId();
-  const referenceInputId = useId();
-  const selectedLanguage = contact?.spoken_language ?? "";
-  const languageOptions = selectedLanguage
-    ? languages.some((language) => language.name === selectedLanguage)
-      ? languages
-      : [{ id: -1, name: selectedLanguage, active: true }, ...languages]
-    : languages;
+type BasicContact = Pick<ContactRecord,
+  "honorific_title" | "first_name" | "last_name" | "institutional_role" | "institution" |
+  "email" | "email_2" | "phone" | "mobile_phone" | "city" | "country">;
 
+export function BasicContactFields({ contact, archive }:
+  | { archive: true; contact?: ContactRecord }
+  | { archive?: false; contact: BasicContact }
+) {
   return (
     <>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className={labelClass()}>
           Titolo
           <input name="honorificTitle" defaultValue={contact?.honorific_title ?? ""} className={inputClass} />
@@ -1032,22 +1017,27 @@ function ContactFields({
           Email 2
           <input name="email2" type="email" defaultValue={contact?.email_2 ?? ""} className={inputClass} />
         </label>
+        {archive && (
         <label className={labelClass()}>
           Sito web
           <input name="website" type="url" defaultValue={contact?.website ?? ""} className={inputClass} />
         </label>
+        )}
         <label className={labelClass()}>
           Telefono
           <input name="phone" type="tel" defaultValue={contact?.phone ?? ""} className={inputClass} />
         </label>
+        {archive && <>
         <label className={labelClass()}>
           Telefono casa
           <input name="phoneHome" type="tel" defaultValue={contact?.phone_home ?? ""} className={inputClass} />
         </label>
+        </>}
         <label className={labelClass()}>
           Cellulare
           <input name="mobilePhone" type="tel" defaultValue={contact?.mobile_phone ?? ""} className={inputClass} />
         </label>
+        {archive && <>
         <label className={`${labelClass()} sm:col-span-2`}>
           Indirizzo
           <input name="addressLine" defaultValue={contact?.address_line ?? ""} className={inputClass} />
@@ -1056,6 +1046,7 @@ function ContactFields({
           CAP
           <input name="postalCode" defaultValue={contact?.postal_code ?? ""} className={inputClass} />
         </label>
+        </>}
         <label className={labelClass()}>
           Citta&apos;
           <input name="city" defaultValue={contact?.city ?? ""} className={inputClass} />
@@ -1064,6 +1055,36 @@ function ContactFields({
           Paese
           <CountryInput defaultValue={contact?.country ?? ""} />
         </label>
+    </>
+  );
+}
+
+function ContactFields({
+  contact,
+  groups,
+  references,
+  languages,
+  isManager,
+}: {
+  contact?: ContactRecord;
+  groups: Option[];
+  references: Option[];
+  languages: LanguageOption[];
+  isManager: boolean;
+}) {
+  const groupInputId = useId();
+  const referenceInputId = useId();
+  const selectedLanguage = contact?.spoken_language ?? "";
+  const languageOptions = selectedLanguage
+    ? languages.some((language) => language.name === selectedLanguage)
+      ? languages
+      : [{ id: -1, name: selectedLanguage, active: true }, ...languages]
+    : languages;
+
+  return (
+    <>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <BasicContactFields contact={contact} archive />
         <label className={labelClass()}>
           Lingua
           <select name="spokenLanguage" defaultValue={selectedLanguage} className={inputClass}>

@@ -1,3 +1,4 @@
+import { groupOpenProposals } from "@/lib/invitations/proposal-list";
 // Allow bounded Postmark batches with attachments to finish on Vercel.
 export const maxDuration = 300;
 
@@ -100,12 +101,12 @@ export default async function EventDetailPage({
     await Promise.all([
       fetchAllSupabaseRows(() => invitationsQuery),
       fetchAllSupabaseRows(() => supabase
-        .from("invitation_proposals")
+        .from("current_invitation_proposals")
         .select(
-          `id,event_id,contact_id,authorizer_profile_id,status,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
+          `id,event_id,contact_id,authorizer_profile_id,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
         )
         .eq("event_id", eventId)
-        .eq("status", "pending").order("id")),
+        .in("status", ["pending", "approved"]).order("id")),
       supabase.from("groups").select("id,name,active").order("active", { ascending: false }).order("name"),
       supabase
         .from("internal_references")
@@ -394,22 +395,9 @@ export default async function EventDetailPage({
     };
   }) as EventInvitationRecord[];
 
-  const proposalsByContact = new Map<
-    number,
-    { ids: number[]; references: string[]; note: string | null }
-  >();
-  for (const proposal of visibleProposals) {
-    const contactId = Number(proposal.contact_id);
-    const authorizer = Array.isArray(proposal.authorizer)
-      ? proposal.authorizer[0]
-      : proposal.authorizer;
-    const current = proposalsByContact.get(contactId) ?? { ids: [], references: [], note: null };
-    current.ids.push(Number(proposal.id));
-    if (authorizer?.full_name) current.references.push(String(authorizer.full_name));
-    current.note = current.note ?? proposal.manager_note;
-    proposalsByContact.set(contactId, current);
-  }
-  const proposalRows = [...proposalsByContact.entries()].map(([contactId, proposal]) => {
+  const proposals = groupOpenProposals(proposalsResult, invitedIdsFromQuery, event.parts);
+  const proposalRows = proposals.map(proposal => {
+    const { contactId } = proposal;
     const contact = contactRecordsById.get(contactId);
     if (!contact) throw new Error(`Contatto ${contactId} non disponibile per la proposta.`);
     return {
@@ -418,7 +406,8 @@ export default async function EventDetailPage({
       contact_id: contactId,
       row_type: "proposal",
       has_sent_email: false,
-      invitation_status: "pending_approval",
+      invitation_status: proposal.status,
+      authorizedParts: proposal.authorized,
       response_status: "no_response",
       response_source: null,
       attendance_status: "unknown",
@@ -446,7 +435,7 @@ export default async function EventDetailPage({
       contact_name: contactName(contact),
       contact_detail: [contact.institutional_role, contact.institution].filter(Boolean).join(" · "),
       contact_email: contact.email ?? contact.email_2 ?? null,
-      approval_references: [...new Set(proposal.references)].sort((a, b) => a.localeCompare(b, "it")),
+      approval_references: proposal.references,
       proposal_ids: proposal.ids,
       contact,
     };
@@ -515,8 +504,9 @@ export default async function EventDetailPage({
           pageSearch={search}
           invitations={eventRows}
           summary={{
-            total: Number(responseCounts.total_count) + proposalsByContact.size,
-            pendingApproval: proposalsByContact.size,
+            total: Number(responseCounts.total_count) + proposals.length,
+            pendingApproval: proposals.filter(row => row.status === "pending_approval").length,
+            approved: proposals.filter(row => row.status === "approved").length,
             selected: Number(responseCounts.selected_count),
             invited: Number(responseCounts.invited_count),
             noResponse: Number(responseCounts.no_response_count),

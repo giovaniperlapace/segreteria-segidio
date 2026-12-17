@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import ts from "typescript";
+
+const source = readFileSync(new URL("../../src/lib/invitations/proposal-list.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
+const { groupOpenProposals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const parts = [{ id: "a", title: "Messa" }, { id: "b", title: "Ricevimento" }];
+const pending = { id: 1, contact_id: 1, status: "pending", authorizer: { full_name: "A" } };
+const approved = { ...pending, id: 2, status: "approved", part_decisions: { a: true, b: false } };
+const other = { ...approved, id: 3, part_decisions: { a: false, b: true } };
+const group = (rows, invited = []) => groupOpenProposals(rows, new Set(invited), parts);
+assert.equal(group([pending])[0].status, "pending_approval");
+assert.equal(group([approved])[0].status, "approved");
+assert.deepEqual(group([approved])[0].authorized, [parts[0]]);
+assert.equal(group([pending, approved]).length, 1);
+assert.equal(group([pending, approved])[0].status, "approved");
+assert.deepEqual(group([other, approved])[0].authorized, parts);
+assert.deepEqual(group([approved, pending], [1]), []);
+assert.deepEqual(group([{ ...pending, status: "excluded" }]), []);
+assert.deepEqual(group([{ ...approved, part_decisions: null }])[0].authorized, parts);
+assert.equal(groupOpenProposals([approved], new Set(), [])[0].status, "approved");
+console.log("Proposal visibility and authorized parts passed");

@@ -1,3 +1,4 @@
+import { ProposalSync } from "./proposal-sync";
 import Link from "next/link";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -69,6 +70,8 @@ export default async function ProposalsPage() {
 
   return (
     <ProposalPage name={profile.full_name}>
+      <ProposalSync counts={events.map(({ event_id, pending_count, approved_count, excluded_count }) =>
+        ({ event_id, pending_count, approved_count, excluded_count }))} />
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Proposte di invito</h1>
       {open.length ? (
         <section>
@@ -78,7 +81,7 @@ export default async function ProposalsPage() {
         </section>
       ) : (
         <p className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 text-slate-600">
-          {done.length ? "Hai valutato tutte le proposte ricevute." : "Non hai ancora ricevuto proposte di invito."}
+          {done.length ? "Hai valutato tutte le proposte ricevute." : "Non ci sono proposte da valutare."}
         </p>
       )}
       {done.length > 0 && (

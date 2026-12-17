@@ -31,13 +31,14 @@ import {
 } from "./event-email-panel";
 
 export type EventInvitationRecord = {
+  authorizedParts?: EventPart[];
   part_responses?: PartResponse[];
   id: number;
   event_id: number;
   contact_id: number;
   row_type: "invitation" | "proposal";
   has_sent_email: boolean;
-  invitation_status: "pending_approval" | "draft" | "proposed" | "selected" | "invited" | "excluded";
+  invitation_status: "approved" | "pending_approval" | "draft" | "proposed" | "selected" | "invited" | "excluded";
   response_status: "no_response" | "attending" | "declined" | "maybe";
   response_source: "admin" | "public_link" | null;
   attendance_status: "unknown" | "attended" | "absent";
@@ -106,6 +107,7 @@ type BulkUndoItem = {
 type InvitationSummary = {
   total: number;
   pendingApproval: number;
+  approved: number;
   selected: number;
   invited: number;
   noResponse: number;
@@ -176,6 +178,7 @@ const RESPONSE_SOURCE_LABELS: Record<NonNullable<EventInvitationRecord["response
 
 const INVITATION_STATUS_LABELS: Record<EventInvitationRecord["invitation_status"], string> = {
   pending_approval: "Da approvare",
+  approved: "Approvato",
   draft: "Bozza",
   proposed: "Proposto",
   selected: "Da invitare",
@@ -697,7 +700,8 @@ function InvitationBadges({ invitation }: { invitation: EventInvitationRecord })
   return (
     <div className="flex flex-wrap gap-2 text-xs font-semibold">
       {hasRecordedResponse ? null : (
-        <span className="rounded-full bg-[#d43c2f]/10 px-2.5 py-1 text-[#b62f24]">
+        <span className={`rounded-full px-2.5 py-1 ${invitation.invitation_status === "approved"
+          ? "bg-emerald-100 text-emerald-800" : "bg-[#d43c2f]/10 text-[#b62f24]"}`}>
           {INVITATION_STATUS_LABELS[invitation.invitation_status]}
         </span>
       )}
@@ -756,6 +760,7 @@ function SingleRemoveInvitationButton({ invitation }: { invitation: EventInvitat
     if (state.status === "error") window.alert(state.message);
   }, [router, state.message, state.status]);
 
+  if (invitation.invitation_status === "approved") return null;
   const disabledTitle = invitation.has_sent_email
     ? "Non puoi rimuovere un contatto a cui è già stata inviata l'email di invito"
     : undefined;
@@ -831,7 +836,8 @@ function InvitationCard({
             checked={selected}
             onChange={() => onToggleInvitation(invitation.id)}
             aria-label={`Seleziona ${invitation.contact_name}`}
-            title="Seleziona per le azioni massive"
+            disabled={invitation.invitation_status === "approved"}
+            title={invitation.invitation_status === "approved" ? "Da trasformare in invito in Costruisci lista con filtri" : "Seleziona per le azioni massive"}
             className="mt-0.5 h-4 w-4 shrink-0 accent-[#1b3272]"
           />
         </div>
@@ -937,7 +943,7 @@ function InvitationsTable({
   onToggleInvitation: (invitationId: number) => void;
   onToggleAll: () => void;
 }) {
-  const selectableInvitations = invitations;
+  const selectableInvitations = invitations.filter(row => row.invitation_status !== "approved");
   const allSelected =
     selectableInvitations.length > 0 &&
     selectableInvitations.every((invitation) => selectedInvitationIds.has(invitation.id));
@@ -1068,7 +1074,7 @@ function InvitationsTable({
                 <th className="px-4 py-3">{header("status", "Stato")}</th>
               )}
               {hiddenColumnKeys.has("approval") ? null : (
-                <th className="px-4 py-3">{plainHeader("approval", "Approvazione richiesta a")}</th>
+                <th className="px-4 py-3">{plainHeader("approval", "Autorizzatori")}</th>
               )}
               {hiddenColumnKeys.has("response") ? null : (
                 <th className="px-4 py-3">{header("response", "Risposta")}</th>
@@ -1100,7 +1106,8 @@ function InvitationsTable({
                     checked={selectedInvitationIds.has(invitation.id)}
                     onChange={() => onToggleInvitation(invitation.id)}
                     aria-label={`Seleziona ${invitation.contact_name}`}
-                    title="Seleziona per le azioni massive"
+                    disabled={invitation.invitation_status === "approved"}
+                    title={invitation.invitation_status === "approved" ? "Da trasformare in invito in Costruisci lista con filtri" : "Seleziona per le azioni massive"}
                     className="h-4 w-4 accent-[#1b3272]"
                   />
                 </td>
@@ -1128,7 +1135,7 @@ function InvitationsTable({
                   ) : null}
                 </td>
                 {hiddenColumnKeys.has("status") ? null : (
-                  <td className="px-4 py-3 text-slate-700">
+                  <td className={`px-4 py-3 ${invitation.invitation_status === "approved" ? "font-semibold text-emerald-800" : "text-slate-700"}`}>
                     {INVITATION_STATUS_LABELS[invitation.invitation_status]}
                   </td>
                 )}
@@ -1244,7 +1251,12 @@ export function InvitationManagement({
 }) {
   const [partFilter, setPartFilter] = useState("");
   const [exclusivePart, setExclusivePart] = useState(false);
-  const invitations = useMemo(() => sourceInvitations.filter(invitation => !partFilter || (invitation.part_responses?.some(r => r.id === partFilter) && (!exclusivePart || invitation.part_responses.length === 1))).map(invitation => parts.length && invitation.part_responses?.length ? { ...invitation, contact_detail: [invitation.contact_detail, describeParts(parts, invitation.part_responses)].filter(Boolean).join(" · ") } : invitation), [sourceInvitations, parts, partFilter, exclusivePart]);
+  const invitations = useMemo(() => sourceInvitations.filter(invitation => {
+    const selected = invitation.authorizedParts ?? invitation.part_responses;
+    return !partFilter || (selected?.some(r => r.id === partFilter) && (!exclusivePart || selected.length === 1));
+  }).map(invitation => parts.length && invitation.part_responses?.length
+    ? { ...invitation, contact_detail: [invitation.contact_detail, describeParts(parts, invitation.part_responses)].filter(Boolean).join(" · ") }
+    : invitation), [sourceInvitations, parts, partFilter, exclusivePart]);
   const router = useRouter();
   const [search, setSearch] = useState(pageSearch);
   const [exportGroup, setExportGroup] = useState("");
@@ -1382,7 +1394,7 @@ export function InvitationManagement({
   }, []);
 
   function toggleAllVisible() {
-    const selectable = visibleInvitations;
+    const selectable = visibleInvitations.filter(row => row.invitation_status !== "approved");
     const allSelected =
       selectable.length > 0 &&
       selectable.every((invitation) => selectedInvitationIds.has(invitation.id));
@@ -1530,6 +1542,7 @@ export function InvitationManagement({
       status: "pending_approval",
       response: "all",
     },
+    { label: "Approvati", value: summary.approved, status: "approved", response: "all" },
     { label: "Da invitare", value: summary.selected, status: "selected", response: "all" },
     { label: "Invitati", value: summary.invited, status: "invited", response: "all" },
     {
@@ -1555,7 +1568,7 @@ export function InvitationManagement({
 
   return (
     <div className="space-y-6">
-      <section className="grid grid-cols-2 gap-2 sm:grid-cols-4 xl:grid-cols-8" aria-label="Riepilogo inviti e risposte">
+      <section className="grid grid-cols-3 gap-2 xl:grid-cols-9" aria-label="Riepilogo inviti e risposte">
         {summaryFilters.map((filter) => {
           const active =
             search === "" &&
@@ -1585,6 +1598,14 @@ export function InvitationManagement({
         })}
       </section>
 
+      {summary.approved > 0 && (
+        <p className="text-sm text-emerald-900">
+          Le proposte approvate sono in attesa di conversione.{" "}
+          <Link className="font-semibold underline" href={`/dashboard/events/${eventId}/build#approvate`}>
+            Vai a Trasforma in inviti
+          </Link>
+        </p>
+      )}
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
         <section className="rounded-xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
           <AddInvitationForm parts={parts} eventId={eventId} resetToken={summary.total} />
@@ -1707,7 +1728,7 @@ export function InvitationManagement({
           templates={emailTemplates}
           selectedListPartId={partFilter}
           batches={emailBatches}
-          invitations={invitations}
+          invitations={invitations.filter(row => row.row_type === "invitation")}
           selectedInvitationIds={selectedInvitationIds}
         />
 
@@ -1826,6 +1847,7 @@ export function InvitationManagement({
             >
               <option value="all">Tutti gli stati</option>
               <option value="pending_approval">Da approvare</option>
+              <option value="approved">Approvato</option>
               <option value="draft">Bozza</option>
               <option value="proposed">Proposto</option>
               <option value="selected">Da invitare</option>

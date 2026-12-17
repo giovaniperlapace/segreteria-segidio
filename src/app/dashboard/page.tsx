@@ -252,7 +252,7 @@ async function loadManagerDashboard() {
       .order("starts_at", { ascending: true })
       .limit(8),
     supabase
-      .from("invitation_proposals")
+      .from("current_invitation_proposals")
       .select("id", { count: "exact", head: true })
       .eq("status", "pending"),
   ]);
@@ -306,7 +306,7 @@ async function loadManagerDashboard() {
     ),
     eventIds.length > 0
       ? fetchAllSupabaseRows(() => supabase
-          .from("invitation_proposals")
+          .from("current_invitation_proposals")
           .select("event_id")
           .eq("status", "pending")
           .in("event_id", eventIds)

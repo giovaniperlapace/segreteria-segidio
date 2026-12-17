@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createHash, randomBytes } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from 'typescript';
@@ -49,7 +51,7 @@ forbidden=true;await assert.rejects(action.recoverSentEmailAction(1,1),/Forbidde
 forbidden=false;assert.match((await action.recoverSentEmailAction(-1,1)).error,/non valido/);
 console.log('Webhook: authentication, recipient/stream isolation, early arrival, persistence retry, body limit and timestamps. Recovery: manager authorization and IDs passed.');
 let originalNames=['invito.pdf'];
-const attachmentContent=Buffer.from('original attachment bytes');
+let attachmentContent=Buffer.from('original attachment bytes');
 const restore=load('../../src/lib/email/archive-original.ts',{'./badge-attachment':load('../../src/lib/email/badge-attachment.ts'),'../supabase/service':{createSupabaseServiceClient:()=>({from(table){const q={select(){return q},eq(){return q},single(){return q},then(resolve){return Promise.resolve({data:table==='email_logs'?{batch_id:1,to_email:'target@example.org',subject:'Invito'}:[{email_attachments:{file_name:'invito.pdf',content_type:'application/pdf',content_base64:attachmentContent.toString('base64'),file_size_bytes:attachmentContent.length}}],error:null}).then(resolve)}};return q}})},'./delivery-evidence':{syncDeliveryEvidence:async()=>({From:'segreteriagenerale@santegidio.org',Subject:'Invito',TextBody:'Original body',HtmlBody:'<p>Original body</p>',Attachments:originalNames})}});
 const reconstructed=await restore.restoreArchiveOriginal(1,'11111111-1111-1111-1111-111111111111',raw.slice(0,-10)+'[MESSAGE TRUNCATED]',{messageId:'<original@example.org>',originalDate:'2026-10-22T10:25:00.000Z'});
 assert.equal(restore.completeOriginal(reconstructed),true);
@@ -60,3 +62,56 @@ assert.ok(reconstructed.includes(attachmentContent.toString('base64')));
 assert.ok(reconstructed.includes('Original body'));
 originalNames=['different.pdf'];await assert.rejects(restore.restoreArchiveOriginal(1,'11111111-1111-1111-1111-111111111111','[MESSAGE TRUNCATED]',{messageId:'<original@example.org>',originalDate:'2026-10-22T10:25:00.000Z'}),/archive_attachment_mismatch/);
 console.log('Truncated originals: blocked incomplete MIME, restored verified attachment bytes and original date/body, explicit reconstruction headers, attachment-name mismatch rejection passed.');
+
+// Exercise the maximum allowed attachment with an independent MIME parser.
+originalNames = ['invito.pdf'];
+attachmentContent = randomBytes(6 * 1024 * 1024);
+const large = await restore.restoreArchiveOriginal(
+  1, '11111111-1111-1111-1111-111111111111',
+  raw.slice(0, -10) + '[MESSAGE TRUNCATED]',
+  { messageId: '<original@example.org>', originalDate: '2026-10-22T10:25:00.000Z' },
+);
+assert.equal(restore.completeOriginal(large), true);
+
+const parsed = spawnSync('python3', ['-c', `
+import email, email.policy, hashlib, json, sys
+
+message = email.message_from_bytes(sys.stdin.buffer.read(), policy=email.policy.default)
+attachments = []
+for part in message.iter_attachments():
+    data = part.get_payload(decode=True)
+    attachments.append({
+        'name': part.get_filename(),
+        'bytes': len(data),
+        'sha256': hashlib.sha256(data).hexdigest(),
+    })
+print(json.dumps({
+    'attachments': attachments,
+    'text': message.get_body(preferencelist=('plain',)).get_content(),
+    'date': message['Date'],
+}))
+`], { input: large, encoding: 'utf8' });
+if (parsed.error) throw parsed.error;
+assert.equal(parsed.status, 0, parsed.stderr);
+const decoded = JSON.parse(parsed.stdout);
+assert.deepEqual(decoded.attachments, [{
+  name: 'invito.pdf',
+  bytes: attachmentContent.length,
+  sha256: createHash('sha256').update(attachmentContent).digest('hex'),
+}]);
+assert.match(decoded.text, /Original body/);
+assert.equal(new Date(decoded.date).toISOString(), '2026-10-22T10:25:00.000Z');
+
+let largeStored = false;
+const largeClient = {
+  list: async () => [{ path: 'Sent', specialUse: '\\Sent' }],
+  getMailboxLock: async () => ({ release() {} }),
+  search: async () => largeStored ? [456] : [],
+  async append(_path, content) {
+    assert.equal(content.toString(), large, 'IMAP must receive the complete reconstructed message');
+    largeStored = true;
+    return { uid: 456 };
+  },
+};
+assert.equal((await archive.appendOriginal(largeClient, large)).mailbox_uid, 456);
+console.log('Maximum-size archive: 6 MiB attachment reconstructed, independently decoded and SHA-256 verified; complete MIME passed unchanged to IMAP with original date/body.');

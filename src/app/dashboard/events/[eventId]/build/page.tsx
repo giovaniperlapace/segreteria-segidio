@@ -59,7 +59,7 @@ export default async function BuildEventInvitationsPage({
   params: Promise<{ eventId: string }>;
   searchParams?: Promise<SearchParams>;
 }) {
-  const manager = await requireManager();
+  await requireManager();
   const eventId = Number((await params).eventId);
   if (!Number.isSafeInteger(eventId) || eventId <= 0) notFound();
 
@@ -317,7 +317,7 @@ export default async function BuildEventInvitationsPage({
           authorizers={(authorizersResult.data ?? []).map((profile) => ({
             id: String(profile.id), name: String(profile.full_name), email: profile.email,
             ...proposalNotice(
-              profile.first_name || profile.full_name, manager.full_name,
+              profile.first_name || profile.full_name,
               proposalEvent.title, proposalEvent.starts_at,
               appAbsoluteUrl(`/dashboard/proposals/${eventId}`),
             ),

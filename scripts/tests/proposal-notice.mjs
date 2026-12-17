@@ -9,10 +9,17 @@ function load(path, mocks={}) {
 }
 const { proposalNotice } = load('../../src/lib/email/proposal-notice.ts');
 const url = 'https://example.org/dashboard/proposals/7';
-const notice = proposalNotice('Anna', 'Mario Rossi', 'Cena', '2026-12-17T23:30:00Z', url);
+const notice = proposalNotice('Anna', 'Cena', '2026-12-17T23:30:00Z', url);
 assert.match(notice.subject, /Cena.*18 dicembre 2026/);
 assert.ok(notice.body.startsWith('Ciao Anna,'));
-assert.ok(notice.body.includes('Mario Rossi') && notice.body.includes(url));
+assert.ok(notice.body.includes(`Ecco il link dove troverai i tuoi contatti da invitare per l’evento «Cena» del 18 dicembre 2026.
+
+Apri le proposte di invito
+${url}
+
+Ti chiediamo`));
+assert.ok(notice.body.includes('Con il tasto modifica, laddove necessario, puoi aggiornare i dati del contatto.'));
+assert.ok(notice.body.includes('mandare una mail con i nuovi nominativi da inserire.'));
 
 const profiles = ['a', 'b'].map(id => ({ id, full_name: id, email: id + '@example.org' }));
 const calls = [], messages = [];

@@ -2,7 +2,7 @@ import { candidateSortKey } from "@/lib/exports/candidate-sort";
 import { addCandidateCountries, loadAllCandidates, loadCandidateIds, candidateSearchArgs, ids, one, matchMode, type SearchParams } from "@/lib/exports/candidates";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { requireManager } from "@/lib/auth/profile";
+import { AUTHORIZER_DB_ROLE, requireManager } from "@/lib/auth/profile";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { BuildSelection, type CandidateContact } from "./build-selection";
 import { SearchableCheckboxFilter } from "./searchable-checkbox-filter";
@@ -93,6 +93,7 @@ export default async function BuildEventInvitationsPage({
     candidatesResult,
     groupsResult,
     referencesResult,
+    authorizersResult,
     eventsResult,
     approvedProposalsResult,
   ] = await Promise.all([
@@ -105,10 +106,12 @@ export default async function BuildEventInvitationsPage({
     supabase.from("groups").select("id,name,active").order("active", { ascending: false }).order("name"),
     supabase
       .from("internal_references")
-      .select("id,full_name,active,profile_id")
+      .select("id,full_name,active")
       .is("deleted_at", null)
       .order("active", { ascending: false })
       .order("full_name"),
+    supabase.from("profiles").select("id,full_name")
+      .eq("role", AUTHORIZER_DB_ROLE).eq("active", true).order("full_name"),
     supabase.from("events").select("id,title,starts_at").neq("id", eventId).order("starts_at", { ascending: false }).limit(600),
     supabase
       .from("invitation_proposals")
@@ -119,7 +122,7 @@ export default async function BuildEventInvitationsPage({
 
   if (eventResult.error) throw eventResult.error;
   if (!eventResult.data) notFound();
-  for (const result of [candidatesResult, groupsResult, referencesResult, eventsResult, approvedProposalsResult]) {
+  for (const result of [candidatesResult, groupsResult, referencesResult, authorizersResult, eventsResult, approvedProposalsResult]) {
     if (result.error) throw result.error;
   }
 
@@ -308,9 +311,9 @@ export default async function BuildEventInvitationsPage({
           filteredIdsAction={filteredIdsAction}
           candidates={candidates}
           exportQuery={pageHref(1).slice(1)}
-          references={(referencesResult.data ?? [])
-            .filter((reference) => reference.active && reference.profile_id)
-            .map((reference) => ({ id: Number(reference.id), name: String(reference.full_name) }))}
+          authorizers={(authorizersResult.data ?? []).map((profile) => ({
+            id: String(profile.id), name: String(profile.full_name),
+          }))}
           approvedProposalCount={approvedProposalsResult.count ?? 0}
         />
       </div>

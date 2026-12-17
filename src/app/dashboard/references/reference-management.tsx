@@ -310,7 +310,7 @@ function ReferenceRow({
                   <SubmitButton pending={pending}>Salva modifiche</SubmitButton>
                   {reference.linked_profile ? (
                     <span className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm font-semibold text-emerald-800">
-                      Utente attivo
+                      Account collegato
                     </span>
                   ) : (
                     <button
@@ -326,7 +326,7 @@ function ReferenceRow({
                           <span>Conversione...</span>
                         </>
                       ) : (
-                        "Converti in utente"
+                        "Collega un autorizzatore"
                       )}
                     </button>
                   )}

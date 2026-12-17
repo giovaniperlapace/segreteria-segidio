@@ -282,7 +282,7 @@ export function buildEventTable(
       { key: "last_name", header: "Cognome", width: 24, value: (row) => row.contact.last_name },
       { key: "first_name", header: "Nome", width: 24, value: (row) => row.contact.first_name },
       { key: "detail", header: "Carica / istituzione", width: 38, value: (row) => row.contactDetail },
-      { key: "references", header: "Referente proponente", width: 30, value: (row) => row.approvalReferences.join(", ") },
+      { key: "references", header: "Autorizzatori", width: 30, value: (row) => row.approvalReferences.join(", ") },
       { key: "status", header: "Stato proposta", width: 16, value: () => "Da approvare" },
       { key: "note", header: "Note proposta", width: 34, value: (row) => row.notes },
     ];

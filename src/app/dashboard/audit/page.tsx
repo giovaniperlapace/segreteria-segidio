@@ -101,6 +101,7 @@ const FIELD_LABELS: Record<string, string> = {
   priority: "priorita'",
   group_id: "gruppo",
   reference_id: "referente",
+  authorizer_profile_id: "autorizzatore",
   is_primary: "referente principale",
   deleted_at: "eliminazione",
   invitation_status: "stato invito",

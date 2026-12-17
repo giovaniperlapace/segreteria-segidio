@@ -23,7 +23,7 @@ type ManagedUser = {
   first_name: string;
   last_name: string;
   email: string;
-  role: "manager" | "reference";
+  role: "manager" | "authorizer";
   active: boolean;
   receives_response_notifications: boolean;
 };
@@ -107,7 +107,7 @@ function SubmitButton({
 }
 
 function CreateUserForm() {
-  const [role, setRole] = useState<ManagedUser["role"]>("reference");
+  const [role, setRole] = useState<ManagedUser["role"]>("authorizer");
   const [receivesResponseNotifications, setReceivesResponseNotifications] = useState(false);
   const [state, action, pending] = useActionState(createUserAction, INITIAL_STATE);
 
@@ -154,7 +154,7 @@ function CreateUserForm() {
             }}
             className="mt-1.5 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5"
           >
-            <option value="reference">Referente</option>
+            <option value="authorizer">Autorizzatore</option>
             <option value="manager">Manager</option>
           </select>
         </label>
@@ -247,7 +247,7 @@ function UserEditor({
             aria-label={`Ruolo di ${user.first_name} ${user.last_name}`}
             className="min-w-36 rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900 focus:border-[#d43c2f] focus:outline-none focus:ring-2 focus:ring-[#d43c2f]/20"
           >
-            <option value="reference">Referente</option>
+            <option value="authorizer">Autorizzatore</option>
             <option value="manager">Manager</option>
           </select>
         </td>
@@ -321,7 +321,7 @@ export function UserManagement({
           user.last_name.toLowerCase().includes(term) ||
           `${user.first_name} ${user.last_name}`.toLowerCase().includes(term) ||
           user.email.toLowerCase().includes(term) ||
-          user.role.toLowerCase().includes(term);
+          (user.role === "authorizer" ? "autorizzatore" : "manager").includes(term);
         const matchesRole = roleFilter === "all" || user.role === roleFilter;
         const matchesStatus =
           statusFilter === "all" ||
@@ -394,7 +394,7 @@ export function UserManagement({
             >
               <option value="all">Tutti i ruoli</option>
               <option value="manager">Manager</option>
-              <option value="reference">Referenti</option>
+              <option value="authorizer">Autorizzatori</option>
             </select>
             <select
               value={statusFilter}

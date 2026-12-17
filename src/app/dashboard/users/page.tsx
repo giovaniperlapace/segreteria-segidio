@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { requireManager } from "@/lib/auth/profile";
+import { appRoleFromDatabase, requireManager } from "@/lib/auth/profile";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { UserManagement } from "./user-management";
 
@@ -33,16 +33,26 @@ export default async function UsersPage() {
             <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
               Crea gli utenti autorizzati, assegna il ruolo, gestisci gli accessi e scegli
               quali manager ricevono le notifiche delle risposte agli inviti.
+              Gli autorizzatori possono valutare le proposte anche senza contatti associati.
             </p>
           </div>
         </header>
 
         <UserManagement
           currentProfileId={manager.id}
-          users={profiles.map((profile) => ({
-            ...profile,
-            email: profile.email ?? "",
-          }))}
+          users={profiles.map((profile) => {
+            const role = appRoleFromDatabase(profile.role);
+            if (!role) throw new Error("Ruolo utente sconosciuto");
+            return {
+              id: profile.id,
+              first_name: profile.first_name,
+              last_name: profile.last_name,
+              active: profile.active,
+              role,
+              receives_response_notifications: profile.receives_response_notifications,
+              email: profile.email ?? "",
+            };
+          })}
         />
       </div>
     </main>

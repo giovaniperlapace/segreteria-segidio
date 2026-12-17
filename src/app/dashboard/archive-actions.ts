@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireManager, requireProfile } from "@/lib/auth/profile";
+import { AUTHORIZER_DB_ROLE, requireManager, requireProfile } from "@/lib/auth/profile";
 import { findAuthUserByEmail } from "@/lib/auth/admin";
 import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -1083,10 +1083,10 @@ export async function convertReferenceToUserAction(
       .maybeSingle();
 
     if (profileError) throw profileError;
-    if (existingProfile && existingProfile.role !== "reference") {
+    if (existingProfile && existingProfile.role !== AUTHORIZER_DB_ROLE) {
       return {
         status: "error",
-        message: "Esiste gia' un utente con questa email, ma non e' un referente.",
+        message: "Esiste gia' un utente con questa email, ma non è un autorizzatore.",
       };
     }
 
@@ -1110,7 +1110,7 @@ export async function convertReferenceToUserAction(
       target_email: email,
       target_first_name: firstName,
       target_last_name: lastName,
-      target_role: "reference",
+      target_role: AUTHORIZER_DB_ROLE,
       target_active: true,
       target_reference_id: referenceId,
       target_receives_response_notifications: false,
@@ -1126,8 +1126,8 @@ export async function convertReferenceToUserAction(
     return {
       status: "success",
       message: existingProfile
-        ? `${fullName} e' stato collegato all'utente referente esistente.`
-        : `${fullName} e' ora un utente referente e puo' accedere ai contatti assegnati.`,
+        ? `${fullName} è stato collegato all’autorizzatore esistente.`
+        : `${fullName} è ora un autorizzatore e può accedere ai contatti assegnati.`,
     };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };

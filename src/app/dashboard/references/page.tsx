@@ -81,7 +81,7 @@ export default async function ReferencesPage({
         <header className="mb-8">
           <Link href="/dashboard" className="text-sm font-semibold text-[#d43c2f] hover:underline">← Dashboard</Link>
           <h1 className="mt-3 text-3xl font-semibold text-[#1b3272]">Referenti interni</h1>
-          <p className="mt-2 text-sm text-slate-600">Gestisci i referenti interni a cui assegnare i contatti. Gli account dei referenti vengono collegati automaticamente dalla gestione utenti.</p>
+          <p className="mt-2 text-sm text-slate-600">Gestisci i referenti interni a cui assegnare i contatti. Gli autorizzatori si gestiscono in Utenti e ruoli. Il collegamento a un referente è facoltativo e consente di gestire i suoi contatti.</p>
           <div className="mt-4 flex flex-wrap items-center gap-3">
             <span className="text-sm font-medium text-slate-600">
               {showAllReferences

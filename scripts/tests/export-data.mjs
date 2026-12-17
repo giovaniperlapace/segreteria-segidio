@@ -70,7 +70,7 @@ const fixtures = {
     response_recorded_by_profile_id: fixtureProfileId(id), contacts: fixtureContacts[id - 1],
     part_responses: [], invitation_status: 'invited', response_status: 'no_response', attendance_status: 'unknown' })),
   invitation_proposals: ids.slice(1205, 2310).map(id => ({ id, event_id: 492, contact_id: id,
-    status: 'pending', contacts: fixtureContacts[id - 1], internal_references: { id: 1, full_name: 'Reference' } })),
+    status: 'pending', contacts: fixtureContacts[id - 1], authorizer: { full_name: 'Authorizer' } })),
   profiles: ids.slice(0, 1205).map(id => ({ id: fixtureProfileId(id), full_name: `Profile ${id}` })),
   groups: ids.slice(0, 1105).map(id => ({ id, name: `Group ${id}` })),
   internal_references: ids.slice(0, 1105).map(id => ({ id, full_name: `Reference ${id}`, deleted_at: null })),
@@ -106,6 +106,7 @@ const fixtureEvent = await dataModule.loadEventForExport(fixtureClient, 492);
 assert.equal(fixtureEvent.rows.filter(row => row.rowType === 'invitation').length, 1205);
 assert.equal(fixtureEvent.rows.filter(row => row.rowType === 'proposal').length, 1105);
 assert.equal(fixtureEvent.options.groups.length, 1105);
+assert.ok(fixtureEvent.rows.filter(row => row.rowType === 'proposal').every(row => row.approvalReferences[0] === 'Authorizer'));
 assert.equal(fixtureEvent.options.references.length, 1105);
 assert.ok(fixtureEvent.rows.every(row => row.contact.group_ids[0] === 3 && row.contact.reference_ids[0] === 1));
 assert.equal(fixtureEvent.rows.find(row => row.contactId === 1205).responseRecordedByName, 'Profile 1205');

@@ -1,5 +1,7 @@
 import { BrandLogo } from "@/app/brand-logo";
 import { requireProfile } from "@/lib/auth/profile";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import Link from "next/link";
 import { LogoutButton } from "./logout-button";
@@ -42,11 +44,8 @@ type ProposalPreview = {
   contact_detail: string;
 };
 
-type ReferenceSummary = {
-  referenceName: string | null;
-  assignedActiveCount: number;
-  assignedStandbyCount: number;
-  assignedMissingCount: number;
+type AuthorizerSummary = {
+  assigned: { active: number; standby: number; missing: number } | null;
   pendingProposalCount: number;
   upcomingProposals: ProposalPreview[];
 };
@@ -108,13 +107,14 @@ const managerCards: NavigationItem[] = [
   },
 ];
 
-const referenceCards: NavigationItem[] = [
-  {
-    title: "I miei contatti",
-    description: "Visualizza e aggiorna i contatti assegnati al tuo profilo.",
-    href: "/dashboard/contacts",
-    icon: "archive",
-  },
+const contactCard: NavigationItem = {
+  title: "I miei contatti",
+  description: "Visualizza e aggiorna i contatti assegnati al tuo profilo.",
+  href: "/dashboard/contacts",
+  icon: "archive",
+};
+
+const authorizerCards: NavigationItem[] = [
   {
     title: "Proposte di invito",
     description: "Approva o escludi le proposte di invito assegnate.",
@@ -145,18 +145,6 @@ function eventStatusLabel(status: DashboardEvent["status"]) {
     archived: "Archiviato",
   };
   return labels[status];
-}
-
-function contactName(contact: {
-  first_name?: string | null;
-  last_name?: string | null;
-  institution?: string | null;
-}) {
-  return (
-    [contact.first_name, contact.last_name].filter(Boolean).join(" ") ||
-    contact.institution ||
-    "Contatto senza nome"
-  );
 }
 
 function DashboardIcon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
@@ -369,18 +357,17 @@ async function loadManagerDashboard() {
       }),
     ),
     eventIds.length > 0
-      ? supabase
+      ? fetchAllSupabaseRows(() => supabase
           .from("invitation_proposals")
           .select("event_id")
           .eq("status", "pending")
           .in("event_id", eventIds)
-      : Promise.resolve({ data: [], error: null }),
+          .order("id"))
+      : [],
   ]);
 
-  if (proposalRows.error) throw proposalRows.error;
-
   const pendingProposalCountByEvent = new Map<number, number>();
-  for (const proposal of proposalRows.data ?? []) {
+  for (const proposal of proposalRows) {
     const eventId = Number(proposal.event_id);
     pendingProposalCountByEvent.set(eventId, (pendingProposalCountByEvent.get(eventId) ?? 0) + 1);
   }
@@ -417,95 +404,37 @@ async function loadManagerDashboard() {
   };
 }
 
-async function loadReferenceDashboard(profileId: string): Promise<ReferenceSummary> {
-  const supabase = createSupabaseServiceClient();
+async function loadAuthorizerDashboard(): Promise<AuthorizerSummary> {
+  const supabase = await createSupabaseServerClient();
+  const [preview, reference] = await Promise.all([
+    supabase.rpc("my_invitation_proposals", {}, { count: "exact" })
+      .eq("status", "pending").order("id", { ascending: false }).limit(5),
+    supabase.rpc("current_internal_reference_id"),
+  ]);
+  if (preview.error) throw preview.error;
+  if (reference.error) throw reference.error;
+  const summary = {
+    pendingProposalCount: preview.count ?? 0,
+    upcomingProposals: (preview.data ?? []) as ProposalPreview[],
+  };
+  if (!reference.data) return { ...summary, assigned: null };
 
-  const { data: reference, error: referenceError } = await supabase
-    .from("internal_references")
-    .select("id,full_name")
-    .eq("profile_id", profileId)
-    .maybeSingle();
-
-  if (referenceError) throw referenceError;
-  if (!reference) {
-    return {
-      referenceName: null,
-      assignedActiveCount: 0,
-      assignedStandbyCount: 0,
-      assignedMissingCount: 0,
-      pendingProposalCount: 0,
-      upcomingProposals: [],
-    };
-  }
-
-  const referenceId = Number(reference.id);
-  const [activeContacts, standbyContacts, assignedContacts, pendingProposals, proposalPreview] =
-    await Promise.all([
-      supabase
-        .from("contact_references")
-        .select("contact_id,contacts!inner(id)", { count: "exact", head: true })
-        .eq("reference_id", referenceId)
-        .is("contacts.deleted_at", null)
-        .eq("contacts.status", "active"),
-      supabase
-        .from("contact_references")
-        .select("contact_id,contacts!inner(id)", { count: "exact", head: true })
-        .eq("reference_id", referenceId)
-        .is("contacts.deleted_at", null)
-        .eq("contacts.status", "standby"),
-      supabase
-        .from("contact_references")
-        .select("contact_id,contacts!inner(id,status,deleted_at)")
-        .eq("reference_id", referenceId)
-        .is("contacts.deleted_at", null)
-        .limit(10000),
-      supabase
-        .from("invitation_proposals")
-        .select("id", { count: "exact", head: true })
-        .eq("reference_id", referenceId)
-        .eq("status", "pending"),
-      supabase
-        .from("invitation_proposals")
-        .select(
-          "id,event_id,events!inner(title,starts_at),contacts!inner(first_name,last_name,institution,institutional_role,email)",
-        )
-        .eq("reference_id", referenceId)
-        .eq("status", "pending")
-        .order("created_at", { ascending: false })
-        .limit(5),
-    ]);
-
-  for (const result of [activeContacts, standbyContacts, assignedContacts, pendingProposals, proposalPreview]) {
-    if (result.error) throw result.error;
-  }
-
-  const assignedContactIds = [
-    ...new Set((assignedContacts.data ?? []).map((row) => Number(row.contact_id))),
-  ];
-  const assignedMissingCount = await countMissingContacts(assignedContactIds);
-
-  const upcomingProposals = (proposalPreview.data ?? []).map((proposal) => {
-    const event = Array.isArray(proposal.events) ? proposal.events[0] : proposal.events;
-    const contact = Array.isArray(proposal.contacts) ? proposal.contacts[0] : proposal.contacts;
-    return {
-      id: Number(proposal.id),
-      event_id: Number(proposal.event_id),
-      event_title: event?.title ?? "Evento",
-      event_starts_at: event?.starts_at ?? new Date().toISOString(),
-      contact_name: contactName(contact ?? {}),
-      contact_detail: [contact?.institutional_role, contact?.institution, contact?.email]
-        .filter(Boolean)
-        .join(" · "),
-    };
-  });
-
+  // Optional address book access is independent of the approval queue.
+  const contacts = await fetchAllSupabaseRows(() => supabase
+    .from("contact_references")
+    .select("contact_id,contacts!inner(status)")
+    .eq("reference_id", reference.data)
+    .is("contacts.deleted_at", null)
+    .order("contact_id"));
+  const active = contacts.filter(({ contacts }) =>
+    (Array.isArray(contacts) ? contacts[0] : contacts)?.status === "active").length;
   return {
-    referenceName: reference.full_name,
-    assignedActiveCount: activeContacts.count ?? 0,
-    assignedStandbyCount: standbyContacts.count ?? 0,
-    assignedMissingCount,
-    pendingProposalCount: pendingProposals.count ?? 0,
-    upcomingProposals,
+    ...summary,
+    assigned: {
+      active,
+      standby: contacts.length - active,
+      missing: await countMissingContacts(contacts.map((row) => Number(row.contact_id))),
+    },
   };
 }
 
@@ -631,7 +560,7 @@ function ManagerDashboard({
         <MetricCard
           title="Proposte pendenti"
           value={summary.pendingProposals}
-          detail="Indicazioni dei referenti ancora da chiudere."
+          detail="Proposte in attesa degli autorizzatori."
           href="/dashboard/events"
           icon="clock"
           tone={summary.pendingProposals > 0 ? "attention" : "default"}
@@ -717,14 +646,22 @@ function ManagerDashboard({
   );
 }
 
-function ReferenceDashboard({ summary }: { summary: ReferenceSummary }) {
+function AuthorizerDashboard({ summary }: { summary: AuthorizerSummary }) {
   return (
     <>
-      {summary.referenceName ? (
-        <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          title="Proposte da decidere"
+          value={summary.pendingProposalCount}
+          detail="Richieste del manager in attesa di risposta."
+          href="/dashboard/proposals"
+          icon="clock"
+          tone={summary.pendingProposalCount > 0 ? "attention" : "default"}
+        />
+        {summary.assigned && <>
           <MetricCard
             title="Contatti attivi"
-            value={summary.assignedActiveCount}
+            value={summary.assigned.active}
             detail="Contatti assegnati al tuo riferimento."
             href="/dashboard/contacts?status=active"
             icon="check"
@@ -732,34 +669,21 @@ function ReferenceDashboard({ summary }: { summary: ReferenceSummary }) {
           />
           <MetricCard
             title="Dati mancanti"
-            value={summary.assignedMissingCount}
+            value={summary.assigned.missing}
             detail="Schede assegnate che richiedono completamento."
             href="/dashboard/contacts?missing=yes"
             icon="attention"
-            tone={summary.assignedMissingCount > 0 ? "attention" : "default"}
+            tone={summary.assigned.missing > 0 ? "attention" : "default"}
           />
           <MetricCard
             title="Non attivi"
-            value={summary.assignedStandbyCount}
+            value={summary.assigned.standby}
             detail="Contatti assegnati conservati come non operativi."
             href="/dashboard/contacts?status=standby"
             icon="archive"
           />
-          <MetricCard
-            title="Proposte da decidere"
-            value={summary.pendingProposalCount}
-            detail="Richieste del manager in attesa di risposta."
-            href="/dashboard/proposals"
-            icon="clock"
-            tone={summary.pendingProposalCount > 0 ? "attention" : "default"}
-          />
-        </section>
-      ) : (
-        <section className="mt-8 rounded-2xl border border-[#f0c2bd] bg-[#fff8f7] p-6 text-sm leading-6 text-slate-700">
-          Il tuo profilo non è ancora collegato a un referente interno. Chiedi a un manager di completare
-          l&apos;associazione da utenti o referenti.
-        </section>
-      )}
+        </>}
+      </section>
 
       <section className="mt-6 grid gap-5 xl:grid-cols-[1.2fr_0.8fr]">
         <article className="overflow-hidden rounded-2xl border border-[#d9e1f2] bg-white shadow-sm">
@@ -796,7 +720,8 @@ function ReferenceDashboard({ summary }: { summary: ReferenceSummary }) {
         </article>
 
         <div className="grid gap-4">
-          {referenceCards.map((item) => (
+          {summary.assigned && <NavigationCard item={contactCard} />}
+          {authorizerCards.map((item) => (
             <NavigationCard key={item.title} item={item} />
           ))}
         </div>
@@ -839,8 +764,7 @@ function NavigationCard({ item }: { item: NavigationItem }) {
   );
 }
 
-function DashboardSidebar({ isManager }: { isManager: boolean }) {
-  const items = isManager ? managerCards : referenceCards;
+function DashboardSidebar({ items }: { items: NavigationItem[] }) {
 
   return (
     <aside className="sticky top-0 hidden h-screen border-r border-[#d9e1f2] bg-white/85 px-5 py-7 backdrop-blur lg:block">
@@ -871,11 +795,14 @@ export default async function DashboardPage() {
   const isManager = profile.role === "manager";
   const dashboard = isManager
     ? await loadManagerDashboard()
-    : await loadReferenceDashboard(profile.id);
+    : await loadAuthorizerDashboard();
+  const items = "assigned" in dashboard
+    ? dashboard.assigned ? [...authorizerCards, contactCard] : authorizerCards
+    : managerCards;
 
   return (
     <main className="min-h-screen bg-[#f4f7fb] lg:grid lg:grid-cols-[220px_1fr]">
-      <DashboardSidebar isManager={isManager} />
+      <DashboardSidebar items={items} />
       <div className="px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
         <div className="mx-auto max-w-7xl">
           <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-[#d9e1f2] bg-white px-5 py-4 shadow-sm">
@@ -893,7 +820,7 @@ export default async function DashboardPage() {
                 <p className="mt-1 text-sm text-slate-600">
                   {isManager
                     ? "Cruscotto operativo manager"
-                    : `Vista referente${"referenceName" in dashboard && dashboard.referenceName ? ` · ${dashboard.referenceName}` : ""}`}
+                    : "Vista autorizzatore"}
                 </p>
               </div>
             </div>
@@ -903,7 +830,7 @@ export default async function DashboardPage() {
           {isManager ? (
             <ManagerDashboard summary={dashboard as Awaited<ReturnType<typeof loadManagerDashboard>>} />
           ) : (
-            <ReferenceDashboard summary={dashboard as ReferenceSummary} />
+            <AuthorizerDashboard summary={dashboard as AuthorizerSummary} />
           )}
         </div>
       </div>

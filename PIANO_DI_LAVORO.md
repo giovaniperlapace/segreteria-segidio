@@ -496,3 +496,13 @@ Output atteso del prossimo blocco: conferma operativa che invio SMTP, allegati, 
 ## Aggiornamento 2026-10-09 — Postmark
 
 Su richiesta dell’utente, il provider della Milestone 15 passa da Gmail SMTP alle API Postmark. Il server dedicato e il dominio sono pronti; il codice locale include flussi separati, disiscrizione broadcast, batch per indirizzo, protezioni contro duplicati ed esiti incerti e conferma dei magic link. Configurazione, limiti e verifiche in `POSTMARK.md`. Commit, push e pubblicazione Vercel autorizzati dall’utente il 2026-10-09; il rilascio prevede verifica del deployment e del dominio pubblico.
+
+## Aggiornamento 2026-12-17 — Autorizzatori delle proposte di invito
+
+Il referente resta un dato della rubrica. Il manager sceglie uno o più account con ruolo **Autorizzatore** in **Costruisci lista con filtri**. Ogni account riceve tutti i nominativi selezionati nella sezione **Proposte di invito**, anche senza alcun collegamento alla rubrica. L’assegnazione non invia email e non modifica i referenti dei contatti.
+
+L’autorizzatore può approvare o escludere singoli nominativi, un sottoinsieme o l’intera selezione di un evento, con una nota facoltativa. Le proposte non selezionate restano in attesa. Le decisioni sono indipendenti. Come nella Milestone 10, basta un’approvazione per rendere il contatto importabile. Il manager conferma con **Trasforma in inviti**. L’invio delle email resta separato.
+
+Il ruolo applicativo è `authorizer`. Il codice persistito `reference` mantiene compatibili gli account e la versione precedente. La gestione utenti non crea più automaticamente un referente. Gli eventuali collegamenti espliciti alla rubrica continuano a dare accesso ai soli contatti associati. L’assegnazione di una proposta dà accesso ai dati necessari per decidere e non estende i permessi sulla rubrica.
+
+La migration `20261217220000_invitation_authorizers.sql` collega le proposte a `authorizer_profile_id` e conserva il riferimento originario delle righe storiche. Il test `scripts/tests/invitation-authorizers.sql` richiede un database isolato con le migration applicate e termina con rollback.

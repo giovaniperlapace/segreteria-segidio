@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { isAppRole, requireManager, type AppRole } from "@/lib/auth/profile";
+import { AUTHORIZER_DB_ROLE, isAppRole, requireManager, type AppRole } from "@/lib/auth/profile";
 import { findAuthUserByEmail } from "@/lib/auth/admin";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
@@ -63,7 +63,7 @@ async function manageProfile(input: {
     target_email: input.email,
     target_first_name: input.firstName,
     target_last_name: input.lastName,
-    target_role: input.role,
+    target_role: input.role === "authorizer" ? AUTHORIZER_DB_ROLE : input.role,
     target_active: input.active,
     target_reference_id: null,
     target_receives_response_notifications: input.receivesResponseNotifications,
@@ -135,7 +135,7 @@ export async function createUserAction(
     return {
       status: "success",
       message: `${[firstName, lastName].filter(Boolean).join(" ")} e' ora autorizzato come ${
-        role === "manager" ? "manager" : "referente"
+        role === "manager" ? "manager" : "autorizzatore"
       }.`,
     };
   } catch (error) {

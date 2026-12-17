@@ -1,7 +1,14 @@
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export const APP_ROLES = ["manager", "reference"] as const;
+// The stored value remains compatible with existing accounts and older clients.
+export const AUTHORIZER_DB_ROLE = "reference";
+export const APP_ROLES = ["manager", "authorizer"] as const;
+
+export function appRoleFromDatabase(value: unknown): AppRole | null {
+  if (value === AUTHORIZER_DB_ROLE) return "authorizer";
+  return value === "manager" ? "manager" : null;
+}
 
 export type AppRole = (typeof APP_ROLES)[number];
 
@@ -35,11 +42,12 @@ export async function requireProfile(): Promise<AppProfile> {
     .eq("id", user.id)
     .maybeSingle();
 
-  if (!profile || !profile.active || !isAppRole(profile.role)) {
+  const role = appRoleFromDatabase(profile?.role);
+  if (!profile || !profile.active || !role) {
     redirect("/login?error=access");
   }
 
-  return profile as AppProfile;
+  return { ...profile, role } as AppProfile;
 }
 
 export async function requireManager(): Promise<AppProfile> {

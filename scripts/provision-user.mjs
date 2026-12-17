@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 
-const [emailInput, roleInput = "reference", firstNameInput, ...lastNameParts] =
+const [emailInput, roleInput = "authorizer", firstNameInput, ...lastNameParts] =
   process.argv.slice(2);
 const email = emailInput?.trim().toLowerCase();
 const firstName = firstNameInput?.trim() || email?.split("@")[0] || "";
@@ -8,9 +8,9 @@ const lastName = lastNameParts.join(" ").trim();
 const fullName = [firstName, lastName].filter(Boolean).join(" ");
 const role = roleInput.trim().toLowerCase();
 
-if (!email || !firstName || !lastName || !["manager", "reference"].includes(role)) {
+if (!email || !firstName || !lastName || !["manager", "authorizer", "reference"].includes(role)) {
   console.error(
-    "Usage: npm run user:provision -- email@example.org manager|reference FirstName LastName",
+    "Usage: npm run user:provision -- email@example.org manager|authorizer FirstName LastName",
   );
   process.exit(1);
 }
@@ -49,7 +49,7 @@ const { error: profileError } = await supabase.from("profiles").upsert({
   first_name: firstName,
   last_name: lastName,
   full_name: fullName,
-  role,
+  role: role === "authorizer" ? "reference" : role,
   active: true,
 });
 

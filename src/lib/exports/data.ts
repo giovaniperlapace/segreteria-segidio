@@ -266,7 +266,7 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
     fetchAllSupabaseRows(() => supabase
       .from("invitation_proposals")
       .select(
-        `id,event_id,contact_id,reference_id,status,manager_note,contacts!inner(${CONTACT_COLUMNS}),internal_references!inner(id,full_name)`,
+        `id,event_id,contact_id,authorizer_profile_id,status,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
       )
       .eq("event_id", eventId)
       .eq("status", "pending").order("id")),
@@ -379,9 +379,9 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
     const contactId = Number(proposal.contact_id);
     if (invitedContactIds.has(contactId)) continue;
     const contact = Array.isArray(proposal.contacts) ? proposal.contacts[0] : proposal.contacts;
-    const reference = Array.isArray(proposal.internal_references)
-      ? proposal.internal_references[0]
-      : proposal.internal_references;
+    const authorizer = Array.isArray(proposal.authorizer)
+      ? proposal.authorizer[0]
+      : proposal.authorizer;
     const current = proposalsByContact.get(contactId) ?? ({
       ids: [],
       references: [],
@@ -389,7 +389,7 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
       contact: decorateContact(contact as ContactRecord),
     } as { ids: number[]; references: string[]; note: string | null; contact: ContactRecord });
     current.ids.push(Number(proposal.id));
-    if (reference?.full_name) current.references.push(String(reference.full_name));
+    if (authorizer?.full_name) current.references.push(String(authorizer.full_name));
     proposalsByContact.set(contactId, current);
   }
   const proposalRows = [...proposalsByContact.entries()].map(([contactId, proposal]) => ({

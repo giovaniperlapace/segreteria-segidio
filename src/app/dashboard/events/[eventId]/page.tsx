@@ -99,13 +99,13 @@ export default async function EventDetailPage({
   ] =
     await Promise.all([
       fetchAllSupabaseRows(() => invitationsQuery),
-      supabase
+      fetchAllSupabaseRows(() => supabase
         .from("invitation_proposals")
         .select(
-          `id,event_id,contact_id,reference_id,status,manager_note,contacts!inner(${CONTACT_COLUMNS}),internal_references!inner(id,full_name)`,
+          `id,event_id,contact_id,authorizer_profile_id,status,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
         )
         .eq("event_id", eventId)
-        .eq("status", "pending"),
+        .eq("status", "pending").order("id")),
       supabase.from("groups").select("id,name,active").order("active", { ascending: false }).order("name"),
       supabase
         .from("internal_references")
@@ -137,7 +137,6 @@ export default async function EventDetailPage({
         .limit(50),
     ]);
 
-  if (proposalsResult.error) throw proposalsResult.error;
   for (const result of [groupsResult, referencesResult, languagesResult]) {
     if (result.error) throw result.error;
   }
@@ -246,7 +245,7 @@ export default async function EventDetailPage({
   }
 
   const invitedIdsFromQuery = new Set((invitations ?? []).map((invitation) => Number(invitation.contact_id)));
-  const visibleProposals = (proposalsResult.data ?? []).filter(
+  const visibleProposals = proposalsResult.filter(
     (proposal) => !invitedIdsFromQuery.has(Number(proposal.contact_id)),
   );
   const invitationContacts = [
@@ -401,12 +400,12 @@ export default async function EventDetailPage({
   >();
   for (const proposal of visibleProposals) {
     const contactId = Number(proposal.contact_id);
-    const reference = Array.isArray(proposal.internal_references)
-      ? proposal.internal_references[0]
-      : proposal.internal_references;
+    const authorizer = Array.isArray(proposal.authorizer)
+      ? proposal.authorizer[0]
+      : proposal.authorizer;
     const current = proposalsByContact.get(contactId) ?? { ids: [], references: [], note: null };
     current.ids.push(Number(proposal.id));
-    if (reference?.full_name) current.references.push(String(reference.full_name));
+    if (authorizer?.full_name) current.references.push(String(authorizer.full_name));
     current.note = current.note ?? proposal.manager_note;
     proposalsByContact.set(contactId, current);
   }

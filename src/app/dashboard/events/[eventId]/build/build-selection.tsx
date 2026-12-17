@@ -26,8 +26,8 @@ export type CandidateContact = {
   proposalSummary: string | null;
 };
 
-type ReferenceOption = {
-  id: number;
+type AuthorizerOption = {
+  id: string;
   name: string;
 };
 
@@ -42,7 +42,7 @@ export function BuildSelection({
   eventId,
   filteredIdsAction,
   candidates,
-  references,
+  authorizers,
   approvedProposalCount,
   exportQuery,
   pagination,
@@ -51,25 +51,31 @@ export function BuildSelection({
   eventId: number;
   filteredIdsAction: () => Promise<number[]>;
   candidates: CandidateContact[];
-  references: ReferenceOption[];
+  authorizers: AuthorizerOption[];
   approvedProposalCount: number;
   exportQuery: string;
   pagination: CandidatePaginationProps;
 }) {
   const [selected, setSelected] = useState<Set<number>>(new Set());
+  function clearSubmittedContacts(formData: FormData) {
+    const submitted = formData.getAll("contactIds").map(Number);
+    setSelected((current) => {
+      const next = new Set(current);
+      for (const id of submitted) next.delete(id);
+      return next;
+    });
+  }
+
   const [inviteState, inviteAction, invitePending] = useArchiveAction(async (previous, formData) => {
     const result = await bulkAddInvitationsAction(previous, formData);
-    if (result.status === "success") {
-      const addedIds = formData.getAll("contactIds").map(Number);
-      setSelected((current) => {
-        const next = new Set(current);
-        for (const id of addedIds) next.delete(id);
-        return next;
-      });
-    }
+    if (result.status === "success") clearSubmittedContacts(formData);
     return result;
   });
-  const [proposalState, proposalAction, proposalPending] = useArchiveAction(bulkCreateProposalsAction);
+  const [proposalState, proposalAction, proposalPending] = useArchiveAction(async (previous, formData) => {
+    const result = await bulkCreateProposalsAction(previous, formData);
+    if (result.status === "success") clearSubmittedContacts(formData);
+    return result;
+  });
   const [approvedState, approvedAction, approvedPending] = useArchiveAction(addApprovedProposalsAction);
   const selectedIds = useMemo(() => [...selected], [selected]);
   const allPageSelected =
@@ -119,7 +125,7 @@ export function BuildSelection({
   }
 
   return (
-    <fieldset disabled={loadingAll} aria-busy={loadingAll} className="min-w-0 space-y-5">
+    <fieldset disabled={loadingAll || proposalPending || invitePending || approvedPending} aria-busy={loadingAll || proposalPending || invitePending || approvedPending} className="min-w-0 space-y-5">
       <section className="rounded-2xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -243,40 +249,41 @@ export function BuildSelection({
           <input type="hidden" name="eventId" value={eventId} />
 
           <SelectedContactInputs selectedIds={selectedIds} />
-          <h2 className="text-lg font-semibold text-[#1b3272]">Proposte ai referenti</h2>
+          <h2 className="text-lg font-semibold text-[#1b3272]">Proposte agli autorizzatori</h2>
           <p className="text-sm text-slate-600">
-            Le proposte restano fuori dalla lista invitati finché il manager non importa quelle approvate.
+            Ogni autorizzatore scelto riceve tutti i contatti selezionati nella sezione Proposte di invito,
+            anche se hanno altri referenti. Non vengono inviate email.
           </p>
           <fieldset className="text-sm font-medium text-slate-700">
-            <legend>Referenti approvatori</legend>
+            <legend>Autorizzatori</legend>
             <div className="mt-1.5 max-h-44 overflow-y-auto rounded-xl border border-slate-300 bg-white p-2">
-              {references.map((reference) => (
+              {authorizers.map((authorizer) => (
                 <label
-                  key={reference.id}
+                  key={authorizer.id}
                   className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 font-normal hover:bg-slate-50"
                 >
                   <input
                     type="checkbox"
-                    name="proposalReferenceIds"
-                    value={reference.id}
+                    name="authorizerIds"
+                    value={authorizer.id}
                     className="h-4 w-4 accent-[#1b3272]"
                   />
-                  <span>{reference.name}</span>
+                  <span>{authorizer.name}</span>
                 </label>
               ))}
             </div>
           </fieldset>
-          {references.length === 0 ? (
+          {authorizers.length === 0 ? (
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-              Nessun referente è ancora collegato a un utente attivo. Completa il collegamento da Utenti prima di creare proposte.
+              Nessun autorizzatore attivo. Assegna il ruolo da Utenti e ruoli.
             </p>
           ) : null}
           <label className="text-sm font-medium text-slate-700">
-            Nota per i referenti
+            Nota per gli autorizzatori
             <textarea name="managerNote" rows={2} className={inputClass} />
           </label>
-          {references.length > 0 ? (
-            <SubmitButton pending={proposalPending}>Crea proposte</SubmitButton>
+          {authorizers.length > 0 ? (
+            <SubmitButton pending={proposalPending}>Invia per approvazione ({selectedIds.length})</SubmitButton>
           ) : null}
           <ActionMessage state={proposalState} />
         </form>
@@ -289,7 +296,7 @@ export function BuildSelection({
           <div>
             <h2 className="font-semibold text-emerald-900">Proposte approvate</h2>
             <p className="mt-1 text-sm text-emerald-800">
-              {approvedProposalCount} approvazioni disponibili. I contatti duplicati vengono inseriti una sola volta.
+              {approvedProposalCount} approvazioni registrate. Basta un’approvazione per contatto. Ogni contatto viene aggiunto una sola volta, senza inviare email.
             </p>
           </div>
           <SubmitButton pending={approvedPending}>Trasforma in inviti</SubmitButton>

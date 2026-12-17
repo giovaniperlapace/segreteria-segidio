@@ -3,6 +3,8 @@
 import { parseEventParts, parsePartResponses, type EventPart } from "@/lib/invitations/event-parts";
 import { revalidatePath } from "next/cache";
 import { requireManager } from "@/lib/auth/profile";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import type { ArchiveActionState } from "../archive-actions";
 
@@ -390,54 +392,38 @@ export async function bulkCreateProposalsAction(
   _previousState: ArchiveActionState,
   formData: FormData,
 ): Promise<ArchiveActionState> {
-  const profile = await requireManager();
+  await requireManager();
   const eventId = numberField(formData, "eventId");
   const contactIds = numberFields(formData, "contactIds");
-  const referenceIds = numberFields(formData, "proposalReferenceIds");
+  const authorizerIds = [...new Set(formData.getAll("authorizerIds").map(String))];
 
-  if (!eventId || contactIds.length === 0 || referenceIds.length === 0) {
-    return {
-      status: "error",
-      message: "Seleziona almeno un contatto e almeno un referente approvatore.",
-    };
+  if (!eventId || !contactIds.length || !authorizerIds.length) {
+    return { status: "error", message: "Seleziona almeno un contatto e un autorizzatore." };
   }
 
   try {
-    const supabase = createSupabaseServiceClient();
-    const { data: assignments, error: assignmentsError } = await supabase
-      .from("contact_references")
-      .select("contact_id,reference_id")
-      .in("contact_id", contactIds)
-      .in("reference_id", referenceIds);
-    if (assignmentsError) throw assignmentsError;
-    const rows = (assignments ?? []).map((assignment) => ({
-      event_id: eventId,
-      contact_id: Number(assignment.contact_id),
-      reference_id: Number(assignment.reference_id),
-      status: "pending",
-      manager_note: optionalText(formData, "managerNote"),
-      created_by_profile_id: profile.id,
-    }));
-    if (rows.length === 0) {
-      return {
-        status: "error",
-        message: "Nessun contatto selezionato e' associato ai referenti approvatori scelti.",
-      };
+    const supabase = await createSupabaseServerClient();
+    const { data: inserted, error } = await supabase.rpc("assign_invitation_proposals", {
+      p_event_id: eventId,
+      p_contacts: contactIds,
+      p_authorizers: authorizerIds,
+      p_note: optionalText(formData, "managerNote"),
+    });
+    if (error?.message === "INVALID_AUTHORIZER" || error?.code === "22P02") {
+      return { status: "error", message: "Scegli solo autorizzatori attivi. Aggiorna la pagina e riprova." };
     }
-    const { error } = await supabase
-      .from("invitation_proposals")
-      .upsert(rows, {
-        onConflict: "event_id,contact_id,reference_id",
-        ignoreDuplicates: true,
-      });
+    if (error?.message === "INVALID_CANDIDATES") {
+      return { status: "error", message: "Elenco cambiato. Aggiorna i contatti prima di inviare le proposte." };
+    }
     if (error) throw error;
+    const duplicates = contactIds.length * authorizerIds.length - inserted;
     revalidatePath("/dashboard");
     revalidatePath(`/dashboard/events/${eventId}`);
     revalidatePath(`/dashboard/events/${eventId}/build`);
     revalidatePath("/dashboard/proposals");
     return {
       status: "success",
-      message: `${rows.length} proposte elaborate. Le proposte gia' presenti sono state ignorate.`,
+      message: `Nuove proposte assegnate: ${inserted}. Già presenti: ${duplicates}.`,
     };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };
@@ -458,12 +444,13 @@ export async function addApprovedProposalsAction(
   try {
     const supabase = createSupabaseServiceClient();
     const partResponses = await selectedPartsForInvitation(eventId, formData);
-    const { data: approved, error: approvedError } = await supabase
+    const approved = await fetchAllSupabaseRows(() => supabase
       .from("invitation_proposals")
-      .select("contact_id")
+      .select("contact_id,contacts!inner(id)")
+      .is("contacts.deleted_at", null)
       .eq("event_id", eventId)
-      .eq("status", "approved");
-    if (approvedError) throw approvedError;
+      .eq("status", "approved")
+      .order("id"));
 
     const contactIds = [...new Set((approved ?? []).map((row) => Number(row.contact_id)))];
     if (contactIds.length === 0) {

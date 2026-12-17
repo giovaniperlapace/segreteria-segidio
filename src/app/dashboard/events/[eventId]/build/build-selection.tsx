@@ -40,6 +40,7 @@ function SelectedContactInputs({ selectedIds }: { selectedIds: number[] }) {
 export function BuildSelection({
   parts,
   eventId,
+  filteredIdsAction,
   candidates,
   references,
   approvedProposalCount,
@@ -48,6 +49,7 @@ export function BuildSelection({
 }: {
   parts: EventPart[];
   eventId: number;
+  filteredIdsAction: () => Promise<number[]>;
   candidates: CandidateContact[];
   references: ReferenceOption[];
   approvedProposalCount: number;
@@ -73,6 +75,29 @@ export function BuildSelection({
   const allPageSelected =
     candidates.length > 0 && candidates.every((candidate) => selected.has(candidate.id));
 
+  const [loadingAll, setLoadingAll] = useState(false);
+  const [selectionError, setSelectionError] = useState("");
+
+  async function selectFiltered() {
+    setSelectionError("");
+    setLoadingAll(true);
+    try {
+      const ids = candidates.length === pagination.total
+        ? candidates.map(({ id }) => id)
+        : await filteredIdsAction();
+      const next = new Set(ids);
+      if (next.size !== pagination.total || candidates.some(({ id }) => !next.has(id))) {
+        setSelectionError("I risultati sono cambiati. Aggiorna la pagina e riprova.");
+        return;
+      }
+      setSelected(next);
+    } catch {
+      setSelectionError("Impossibile selezionare tutti i risultati. Riprova.");
+    } finally {
+      setLoadingAll(false);
+    }
+  }
+
   function toggleContact(contactId: number) {
     setSelected((current) => {
       const next = new Set(current);
@@ -94,16 +119,17 @@ export function BuildSelection({
   }
 
   return (
-    <div className="space-y-5">
+    <fieldset disabled={loadingAll} aria-busy={loadingAll} className="min-w-0 space-y-5">
       <section className="rounded-2xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-semibold text-[#1b3272]">Risultati filtrati</h2>
-            <p className="mt-1 text-sm text-slate-600">
+            <p aria-live="polite" className="mt-1 text-sm text-slate-600">
               {selectedIds.length} contatti selezionati in totale
             </p>
+            {selectionError && <p role="alert" className="text-sm text-red-700">{selectionError}</p>}
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={togglePage}
@@ -111,6 +137,20 @@ export function BuildSelection({
           >
             {allPageSelected ? "Deseleziona pagina" : "Seleziona tutta la pagina"}
           </button>
+          <button
+            type="button"
+            disabled={!pagination.total || invitePending || proposalPending || approvedPending}
+            onClick={selectFiltered}
+            className="rounded-xl bg-[#1b3272] px-3 py-2 text-sm font-semibold text-white hover:bg-[#142653] disabled:opacity-50"
+          >
+            {loadingAll ? "Selezione in corso…" : `Seleziona tutti i filtrati (${pagination.total})`}
+          </button>
+          {selected.size > 0 && (
+            <button type="button" className="text-sm font-semibold text-[#1b3272] underline"
+              onClick={() => { setSelected(new Set()); setSelectionError(""); }}>
+              Azzera selezione
+            </button>
+          )}
           {(["xlsx", "pdf"] as const).map((format) => (
             <a
               key={format}
@@ -256,6 +296,6 @@ export function BuildSelection({
         </div>
         <div className="mt-3"><ActionMessage state={approvedState} /></div>
       </form>
-    </div>
+    </fieldset>
   );
 }

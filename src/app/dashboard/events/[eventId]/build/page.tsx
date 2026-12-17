@@ -1,5 +1,5 @@
 import { candidateSortKey } from "@/lib/exports/candidate-sort";
-import { addCandidateCountries, loadAllCandidates, candidateSearchArgs, ids, one, matchMode, type SearchParams } from "@/lib/exports/candidates";
+import { addCandidateCountries, loadAllCandidates, loadCandidateIds, candidateSearchArgs, ids, one, matchMode, type SearchParams } from "@/lib/exports/candidates";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth/profile";
@@ -62,6 +62,12 @@ export default async function BuildEventInvitationsPage({
   if (!Number.isSafeInteger(eventId) || eventId <= 0) notFound();
 
   const query = (await searchParams) ?? {};
+  async function filteredIdsAction() {
+    "use server";
+    await requireManager();
+    return loadCandidateIds(createSupabaseServiceClient(), eventId, query);
+  }
+
   const status = one(query, "status") || "active";
   const filterMatchMode = matchMode(query);
   const priority = one(query, "priority") || "all";
@@ -299,6 +305,7 @@ export default async function BuildEventInvitationsPage({
           pagination={{ page: safePage, totalPages, pageSize, total: totalCandidates }}
           parts={eventResult.data.parts}
           eventId={eventId}
+          filteredIdsAction={filteredIdsAction}
           candidates={candidates}
           exportQuery={pageHref(1).slice(1)}
           references={(referencesResult.data ?? [])

@@ -60,7 +60,7 @@ export async function addCandidateCountries(supabase: SupabaseClient, candidates
   return result;
 }
 
-export async function loadAllCandidates(supabase: SupabaseClient, eventId: number, query: SearchParams) {
+async function loadCandidateRows(supabase: SupabaseClient, eventId: number, query: SearchParams) {
   const candidates: CandidateContact[] = [];
   let total = 0;
   do {
@@ -70,17 +70,26 @@ export async function loadAllCandidates(supabase: SupabaseClient, eventId: numbe
     if (error) throw error;
     const rows = (data ?? []) as { candidate: CandidateContact; total_count: number }[];
     if (!rows.length) {
-      if (candidates.length < total) throw new Error("Elenco modificato durante l'esportazione. Riprovare.");
+      if (candidates.length < total) throw new Error("Elenco modificato durante il caricamento. Riprovare.");
       break;
     }
     const currentTotal = Number(rows[0].total_count);
-    if (candidates.length && currentTotal !== total) throw new Error("Elenco modificato durante l'esportazione. Riprovare.");
+    if (candidates.length && currentTotal !== total) throw new Error("Elenco modificato durante il caricamento. Riprovare.");
     total = currentTotal;
     candidates.push(...rows.map((row) => row.candidate));
   } while (candidates.length < total);
   if (new Set(candidates.map((row) => row.id)).size !== candidates.length) {
-    throw new Error("Elenco modificato durante l'esportazione. Riprovare.");
+    throw new Error("Elenco modificato durante il caricamento. Riprovare.");
   }
+  return candidates;
+}
+
+export async function loadCandidateIds(supabase: SupabaseClient, eventId: number, query: SearchParams) {
+  return (await loadCandidateRows(supabase, eventId, query)).map(({ id }) => id);
+}
+
+export async function loadAllCandidates(supabase: SupabaseClient, eventId: number, query: SearchParams) {
+  const candidates = await loadCandidateRows(supabase, eventId, query);
   const enriched = await addCandidateCountries(supabase, candidates);
   const sort = candidateSortKey(one(query, "sort"));
   return sort ? sortCandidates(enriched, sort, one(query, "direction") === "desc") : enriched;

@@ -1,4 +1,4 @@
-import { groupOpenProposals } from "@/lib/invitations/proposal-list";
+import { approvalReferencesByContact, groupOpenProposals } from "@/lib/invitations/proposal-list";
 // Allow bounded Postmark batches with attachments to finish on Vercel.
 export const maxDuration = 300;
 
@@ -90,6 +90,7 @@ export default async function EventDetailPage({
 
   const [
     invitations,
+    allInvitedContacts,
     proposalsResult,
     groupsResult,
     referencesResult,
@@ -100,12 +101,16 @@ export default async function EventDetailPage({
   ] =
     await Promise.all([
       fetchAllSupabaseRows(() => invitationsQuery),
+      // A search can hide existing invitations but must never reopen their proposals.
+      search ? fetchAllSupabaseRows(() => supabase.from("event_invitations")
+        .select("contact_id").eq("event_id", eventId).order("id")) : null,
       fetchAllSupabaseRows(() => supabase
         .from("current_invitation_proposals")
         .select(
-          `id,event_id,contact_id,authorizer_profile_id,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
+          `id,event_id,contact_id,authorizer_profile_id,decided_by_profile_id,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
         )
         .eq("event_id", eventId)
+        .is("contacts.deleted_at", null)
         .in("status", ["pending", "approved"]).order("id")),
       supabase.from("groups").select("id,name,active").order("active", { ascending: false }).order("name"),
       supabase
@@ -245,7 +250,7 @@ export default async function EventDetailPage({
     ]);
   }
 
-  const invitedIdsFromQuery = new Set((invitations ?? []).map((invitation) => Number(invitation.contact_id)));
+  const invitedIdsFromQuery = new Set((allInvitedContacts ?? invitations).map((invitation) => Number(invitation.contact_id)));
   const visibleProposals = proposalsResult.filter(
     (proposal) => !invitedIdsFromQuery.has(Number(proposal.contact_id)),
   );
@@ -344,6 +349,7 @@ export default async function EventDetailPage({
     });
   }
 
+  const approvals = approvalReferencesByContact(proposalsResult, event.parts);
   const invitationRows = (invitations ?? []).map((invitation) => {
     const contact = Array.isArray(invitation.contacts) ? invitation.contacts[0] : invitation.contacts;
     const contactRecord = contactRecordsById.get(Number(invitation.contact_id));
@@ -389,7 +395,7 @@ export default async function EventDetailPage({
       contact_name: contactName(contact ?? {}),
       contact_detail: [contact?.institutional_role, contact?.institution].filter(Boolean).join(" · "),
       contact_email: contact?.email ?? contact?.email_2 ?? null,
-      approval_references: [],
+      approval_references: approvals.get(Number(invitation.contact_id)) ?? [],
       proposal_ids: [],
       contact: contactRecord,
     };

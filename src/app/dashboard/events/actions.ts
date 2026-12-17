@@ -474,12 +474,17 @@ export async function addApprovedProposalsAction(
   const profile = await requireManager();
   const eventId = numberField(formData, "eventId");
 
+  const allApproved = text(formData, "allApproved") === "true";
+  const selected = new Set(numberFields(formData, "contactIds"));
+  if (!allApproved && !selected.size) {
+    return { status: "error", message: "Seleziona almeno una proposta approvata." };
+  }
   if (!eventId) {
     return { status: "error", message: "Evento non valido." };
   }
 
   try {
-    const supabase = createSupabaseServiceClient();
+    const supabase = await createSupabaseServerClient();
     const partResponses = await selectedPartsForInvitation(eventId, formData);
     const approved = await fetchAllSupabaseRows(() => supabase
       .from("current_invitation_proposals")
@@ -492,6 +497,7 @@ export async function addApprovedProposalsAction(
     const allowed = new Map<number, Set<string>>();
     for (const row of approved) {
       const id = Number(row.contact_id);
+      if (!allApproved && !selected.has(id)) continue;
       const ids = allowed.get(id) ?? new Set<string>();
       for (const part of partResponses) {
         if (!row.part_decisions || row.part_decisions[part.id] === true) ids.add(part.id);
@@ -499,11 +505,14 @@ export async function addApprovedProposalsAction(
       allowed.set(id, ids);
     }
     const contactIds = [...allowed.keys()].filter(id => !partResponses.length || allowed.get(id)?.size);
+    if (!allApproved && contactIds.length !== selected.size) {
+      return { status: "error", message: "Le approvazioni sono cambiate. Aggiorna la lista e riprova." };
+    }
     if (contactIds.length === 0) {
       return { status: "error", message: "Non ci sono proposte approvate per la selezione corrente." };
     }
 
-    const { error } = await supabase.from("event_invitations").upsert(
+    const { data: inserted, error } = await supabase.from("event_invitations").upsert(
       contactIds.map((contactId) => ({
         event_id: eventId,
         part_responses: partResponses.filter(part => allowed.get(contactId)?.has(part.id)),
@@ -517,14 +526,17 @@ export async function addApprovedProposalsAction(
         updated_by_profile_id: profile.id,
       })),
       { onConflict: "event_id,contact_id", ignoreDuplicates: true },
-    );
+    ).select("id");
     if (error) throw error;
+    revalidatePath("/dashboard");
     revalidatePath("/dashboard/events");
     revalidatePath(`/dashboard/events/${eventId}`);
     revalidatePath(`/dashboard/events/${eventId}/build`);
     return {
       status: "success",
-      message: `${contactIds.length} proposte approvate elaborate come inviti.`,
+      message: inserted.length
+        ? `${inserted.length === 1 ? "1 persona spostata" : `${inserted.length} persone spostate`} in “Da invitare”. Nessuna email inviata.`
+        : "I nominativi sono già nella lista degli inviti.",
     };
   } catch (error) {
     return { status: "error", message: friendlyError(error) };

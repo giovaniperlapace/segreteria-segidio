@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  addApprovedProposalsAction,
   addInvitationAction,
   bulkRemoveInvitationsAction,
   bulkUpdateInvitationResponseAction,
@@ -836,8 +837,7 @@ function InvitationCard({
             checked={selected}
             onChange={() => onToggleInvitation(invitation.id)}
             aria-label={`Seleziona ${invitation.contact_name}`}
-            disabled={invitation.invitation_status === "approved"}
-            title={invitation.invitation_status === "approved" ? "Da trasformare in invito in Costruisci lista con filtri" : "Seleziona per le azioni massive"}
+            title={invitation.invitation_status === "approved" ? "Seleziona per spostare in “Da invitare”" : "Seleziona per le azioni massive"}
             className="mt-0.5 h-4 w-4 shrink-0 accent-[#1b3272]"
           />
         </div>
@@ -943,10 +943,9 @@ function InvitationsTable({
   onToggleInvitation: (invitationId: number) => void;
   onToggleAll: () => void;
 }) {
-  const selectableInvitations = invitations.filter(row => row.invitation_status !== "approved");
   const allSelected =
-    selectableInvitations.length > 0 &&
-    selectableInvitations.every((invitation) => selectedInvitationIds.has(invitation.id));
+    invitations.length > 0 &&
+    invitations.every((invitation) => selectedInvitationIds.has(invitation.id));
 
   function header(key: InvitationSortKey, label: string) {
     const arrow = sortKey === key ? (sortDirection === "asc" ? " ↑" : " ↓") : "";
@@ -1064,7 +1063,7 @@ function InvitationsTable({
                   type="checkbox"
                   checked={allSelected}
                   onChange={onToggleAll}
-                  disabled={selectableInvitations.length === 0}
+                  disabled={invitations.length === 0}
                   aria-label="Seleziona tutti gli inviti mostrati"
                   className="h-4 w-4 accent-[#1b3272]"
                 />
@@ -1106,8 +1105,7 @@ function InvitationsTable({
                     checked={selectedInvitationIds.has(invitation.id)}
                     onChange={() => onToggleInvitation(invitation.id)}
                     aria-label={`Seleziona ${invitation.contact_name}`}
-                    disabled={invitation.invitation_status === "approved"}
-                    title={invitation.invitation_status === "approved" ? "Da trasformare in invito in Costruisci lista con filtri" : "Seleziona per le azioni massive"}
+                    title={invitation.invitation_status === "approved" ? "Seleziona per spostare in “Da invitare”" : "Seleziona per le azioni massive"}
                     className="h-4 w-4 accent-[#1b3272]"
                   />
                 </td>
@@ -1261,6 +1259,7 @@ export function InvitationManagement({
   const [search, setSearch] = useState(pageSearch);
   const [exportGroup, setExportGroup] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const listRef = useRef<HTMLDivElement>(null);
   const [responseFilter, setResponseFilter] = useState("all");
   const [attendanceFilter, setAttendanceFilter] = useState("all");
   const [flagFilter, setFlagFilter] = useState("all");
@@ -1282,6 +1281,11 @@ export function InvitationManagement({
     bulkRemoveInvitationsAction,
   );
   const [undoState, undoAction, undoPending] = useArchiveAction(undoBulkInvitationStatusAction);
+  const [approvalState, approvalAction, approvalPending] = useArchiveAction(async (previous, formData) => {
+    const result = await addApprovedProposalsAction(previous, formData);
+    if (result.status === "success") applySummaryFilter({ status: "selected", response: "all" });
+    return result;
+  });
   const deferredSearch = useDeferredValue(search);
   const requestedSearchRef = useRef(pageSearch);
   const viewPreferenceKey = `event-invitations-view:${eventId}`;
@@ -1353,13 +1357,18 @@ export function InvitationManagement({
     storeHiddenTableColumns(next);
   }
 
-  function applySummaryFilter(filter: SummaryFilter) {
+  function applySummaryFilter(filter: Pick<SummaryFilter, "status" | "response">) {
     setSearch("");
     setStatusFilter(filter.status);
     setResponseFilter(filter.response);
     setAttendanceFilter("all");
     setFlagFilter("all");
     setSelectedInvitationIds(new Set());
+    if (filter.status === "approved") {
+      setPartFilter("");
+      setExclusivePart(false);
+      listRef.current?.scrollIntoView();
+    }
   }
 
   function toggleInvitation(invitationId: number) {
@@ -1394,13 +1403,12 @@ export function InvitationManagement({
   }, []);
 
   function toggleAllVisible() {
-    const selectable = visibleInvitations.filter(row => row.invitation_status !== "approved");
     const allSelected =
-      selectable.length > 0 &&
-      selectable.every((invitation) => selectedInvitationIds.has(invitation.id));
+      visibleInvitations.length > 0 &&
+      visibleInvitations.every((invitation) => selectedInvitationIds.has(invitation.id));
     setSelectedInvitationIds((current) => {
       const next = new Set(current);
-      for (const invitation of selectable) {
+      for (const invitation of visibleInvitations) {
         if (allSelected) next.delete(invitation.id);
         else next.add(invitation.id);
       }
@@ -1531,6 +1539,10 @@ export function InvitationManagement({
   const selectedRows = invitations.filter((invitation) =>
     selectedInvitationIds.has(invitation.id),
   );
+  const filteredApprovals = filteredInvitations.filter(row => row.invitation_status === "approved");
+  const selectedApprovals = filteredApprovals.filter(row => selectedInvitationIds.has(row.id));
+  const hasSelectedApprovals = sourceInvitations.some(row =>
+    row.invitation_status === "approved" && selectedInvitationIds.has(row.id));
   const selectedRowsWithSentEmail = selectedRows.filter(
     (invitation) => invitation.has_sent_email,
   );
@@ -1600,10 +1612,11 @@ export function InvitationManagement({
 
       {summary.approved > 0 && (
         <p className="text-sm text-emerald-900">
-          Le proposte approvate sono in attesa di conversione.{" "}
-          <Link className="font-semibold underline" href={`/dashboard/events/${eventId}/build#approvate`}>
-            Vai a Trasforma in inviti
-          </Link>
+          <button type="button" className="font-semibold underline"
+            onClick={() => applySummaryFilter({ status: "approved", response: "all" })}>
+            Mostra gli approvati
+          </button>{" "}
+          per spostarli in “Da invitare”.
         </p>
       )}
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
@@ -1623,7 +1636,7 @@ export function InvitationManagement({
         <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
           <button
             type="button"
-            disabled={selectedInvitationIds.size === 0}
+            disabled={hasSelectedApprovals || selectedInvitationIds.size === 0}
             onClick={() => setBulkModalOpen(true)}
             className="rounded-xl bg-[#1b3272] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#263f86] disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -1631,7 +1644,7 @@ export function InvitationManagement({
           </button>
           <button
             type="button"
-            disabled={selectedInvitedRows.length === 0 || parts.length > 0}
+            disabled={hasSelectedApprovals || selectedInvitedRows.length === 0 || parts.length > 0}
                   title={parts.length ? "Apri un invito per registrare le risposte alle singole parti" : undefined}
                   onClick={() => setBulkResponseModalOpen(true)}
             className="rounded-xl border border-[#1b3272] bg-white px-4 py-2.5 text-sm font-semibold text-[#1b3272] hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
@@ -1653,8 +1666,8 @@ export function InvitationManagement({
             </form>
           ) : null}
           <span className="text-sm text-slate-600">
-            Le proposte possono essere convertite direttamente in “Da invitare” quando
-            l’approvazione arriva fuori dall’app.
+            {hasSelectedApprovals ? "Usa “Sposta in Da invitare” nella lista evento."
+              : "Per un’approvazione ricevuta fuori dall’app, seleziona la proposta in attesa e scegli “Cambia stato”."}
           </span>
           <div className="basis-full">
             <div className="space-y-2">
@@ -1732,7 +1745,7 @@ export function InvitationManagement({
           selectedInvitationIds={selectedInvitationIds}
         />
 
-        <div className="rounded-xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
+        <div ref={listRef} className="scroll-mt-4 rounded-xl border border-[#d9e1f2] bg-white p-4 shadow-sm">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-xl font-semibold text-[#1b3272]">Lista evento</h2>
@@ -1768,6 +1781,7 @@ export function InvitationManagement({
                 <button
                   type="submit"
                   disabled={
+                    hasSelectedApprovals ||
                     selectedRows.length === 0 ||
                     selectedRowsWithSentEmail.length > 0 ||
                     bulkRemovePending
@@ -1841,7 +1855,10 @@ export function InvitationManagement({
             </label>
             <select
               value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
+              onChange={(event) => {
+                if (hasSelectedApprovals) setSelectedInvitationIds(new Set());
+                setStatusFilter(event.target.value);
+              }}
               aria-label="Filtra per stato invito"
               className={inputClass}
             >
@@ -1890,6 +1907,28 @@ export function InvitationManagement({
               <option value="unflagged">Escludi da seguire</option>
             </select>
           </div>
+          {filteredApprovals.length > 0 && (
+            <form action={approvalAction} className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 text-sm">
+              <input type="hidden" name="eventId" value={eventId} />
+              {selectedApprovals.map(row => (
+                <input key={row.id} type="hidden" name="contactIds" value={row.contact_id} />
+              ))}
+              <button type="button" disabled={approvalPending} className="font-semibold text-[#1b3272] underline"
+                onClick={() => setSelectedInvitationIds(selectedApprovals.length === filteredApprovals.length
+                  ? new Set() : new Set(filteredApprovals.map(row => row.id)))}>
+                {selectedApprovals.length === filteredApprovals.length
+                  ? "Deseleziona tutti" : `Seleziona tutti gli approvati (${filteredApprovals.length})`}
+              </button>
+              <button type="submit" disabled={!selectedApprovals.length || approvalPending}
+                className="rounded-xl bg-emerald-800 px-4 py-2.5 font-semibold text-white hover:bg-emerald-900 disabled:opacity-40">
+                Sposta in “Da invitare” ({selectedApprovals.length})
+              </button>
+              <span className="text-slate-600">Solo gli approvati selezionati. Nessuna email verrà inviata.</span>
+            </form>
+          )}
+          {(approvalState.status === "error" || (approvalState.status === "success" && statusFilter === "selected")) && (
+            <div role="status" className="mt-3"><ActionMessage state={approvalState} /></div>
+          )}
         </div>
 
         {visibleInvitations.length === 0 ? (
@@ -2141,6 +2180,11 @@ export function InvitationManagement({
                     .filter(Boolean)
                     .join(" · ") || "Dettaglio invito"}
                 </p>
+                {selectedInvitation.approval_references.length > 0 && (
+                  <p className="mt-2 text-sm font-medium text-emerald-800">
+                    Approvazione: {selectedInvitation.approval_references.join(", ")}
+                  </p>
+                )}
                 <div className="mt-3">
                   <InvitationBadges invitation={selectedInvitation} />
                 </div>

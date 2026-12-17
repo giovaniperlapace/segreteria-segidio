@@ -333,7 +333,8 @@ export function BuildSelection({
 
       <form id="approvate" action={approvedAction} className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
         <input type="hidden" name="eventId" value={eventId} />
-          <PartSelection parts={parts} />
+        <input type="hidden" name="allApproved" value="true" />
+        <PartSelection parts={parts} />
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="font-semibold text-emerald-900">Proposte approvate</h2>

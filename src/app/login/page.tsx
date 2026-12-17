@@ -30,7 +30,7 @@ export default async function LoginPage({ searchParams }: {
         </h1>
         {view === "login" && (
           <p className="mb-5 text-center text-sm text-slate-600">
-            Archivio riservato di Segreteria Segidio per la gestione di contatti, eventi e inviti.
+            Archivio Segreteria · Area riservata per la gestione di contatti, eventi e inviti.
           </p>
         )}
         {error && <p role="alert" className="mb-4 text-sm text-red-700">{messages.get(error) ?? "Accesso non riuscito."}</p>}

@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { BrandLogo } from "@/app/brand-logo";
 
-export const metadata = { title: "Privacy e accesso | Segreteria Segidio" };
+export const metadata = { title: "Privacy e accesso | Archivio Segreteria" };
 
 export default function PrivacyPage() {
   return (
     <main className="mx-auto w-full max-w-2xl px-5 py-10 sm:py-16">
       <article className="space-y-5 rounded-3xl border border-slate-200 bg-white p-6 leading-7 text-slate-700 sm:p-10">
         <BrandLogo />
-        <h1 className="text-3xl font-semibold text-[#1b3272]">Privacy e accesso a Segreteria Segidio</h1>
+        <h1 className="text-3xl font-semibold text-[#1b3272]">Privacy e accesso a Archivio Segreteria</h1>
         <p>
-          Segreteria Segidio è l’archivio riservato della Comunità di Sant’Egidio per la gestione di
+          Archivio Segreteria è l’archivio riservato della Comunità di Sant’Egidio per la gestione di
           contatti, eventi e inviti. L’amministratore abilita gli utenti e assegna a ciascuno un ruolo.
         </p>
         <h2 className="text-xl font-semibold text-[#1b3272]">Quali dati usa il login</h2>

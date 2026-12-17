@@ -13,6 +13,7 @@ import {
   bulkUpdateInvitationResponseAction,
   bulkUpdateInvitationStatusAction,
   removeInvitationAction,
+  reviseProposalAction,
   searchInvitationContactsAction,
   type InvitationContactOption,
   undoBulkInvitationStatusAction,
@@ -33,13 +34,15 @@ import {
 
 export type EventInvitationRecord = {
   authorizedParts?: EventPart[];
+  decisionHistory?: { date: string; who: string; outcome: string }[];
+  proposalVersions?: Record<string, string>;
   part_responses?: PartResponse[];
   id: number;
   event_id: number;
   contact_id: number;
   row_type: "invitation" | "proposal";
   has_sent_email: boolean;
-  invitation_status: "approved" | "pending_approval" | "draft" | "proposed" | "selected" | "invited" | "excluded";
+  invitation_status: "not_approved" | "approved" | "pending_approval" | "draft" | "proposed" | "selected" | "invited" | "excluded";
   response_status: "no_response" | "attending" | "declined" | "maybe";
   response_source: "admin" | "public_link" | null;
   attendance_status: "unknown" | "attended" | "absent";
@@ -109,6 +112,7 @@ type InvitationSummary = {
   total: number;
   pendingApproval: number;
   approved: number;
+  notApproved: number;
   selected: number;
   invited: number;
   noResponse: number;
@@ -180,6 +184,7 @@ const RESPONSE_SOURCE_LABELS: Record<NonNullable<EventInvitationRecord["response
 const INVITATION_STATUS_LABELS: Record<EventInvitationRecord["invitation_status"], string> = {
   pending_approval: "Da approvare",
   approved: "Approvato",
+  not_approved: "Non approvato",
   draft: "Bozza",
   proposed: "Proposto",
   selected: "Da invitare",
@@ -688,6 +693,93 @@ function InvitationEditor({ invitation }: { invitation: EventInvitationRecord })
   );
 }
 
+function canReview(row: EventInvitationRecord) {
+  return row.invitation_status === "approved" || row.invitation_status === "not_approved";
+}
+
+function DecisionHistory({ row }: { row: EventInvitationRecord }) {
+  if (!row.decisionHistory?.length) return null;
+  return (
+    <details className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm"
+      open={row.row_type === "proposal"}>
+      <summary className="cursor-pointer font-semibold text-[#1b3272]">
+        Storico decisioni ({row.decisionHistory.length})
+      </summary>
+      <ol className="mt-2 divide-y divide-slate-200">
+        {row.decisionHistory.map((entry, index) => (
+          <li key={index} className="py-2">
+            <div className="font-medium">{entry.outcome}</div>
+            <div className="text-slate-600">{entry.who} · {formatOperationalDate(entry.date)}</div>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+function ReviewProposal({ row, parts, onSaved }: {
+  row: EventInvitationRecord;
+  parts: EventPart[];
+  onSaved: (status: string) => void;
+}) {
+  const approved = row.invitation_status === "approved";
+  const [decision, setDecision] = useState(approved && parts.length ? "approved" : "");
+  const [chosen, setChosen] = useState(() => new Set(row.authorizedParts?.map(part => part.id)));
+  const [state, action, pending] = useArchiveAction(async (previous, form) => {
+    const result = await reviseProposalAction(previous, form);
+    if (result.status === "success") onSaved(String(form.get("decision")));
+    return result;
+  });
+  const changed = parts.some(part => chosen.has(part.id) !== !!row.authorizedParts?.some(p => p.id === part.id));
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="eventId" value={row.event_id} />
+      <input type="hidden" name="contactId" value={row.contact_id} />
+      <input type="hidden" name="versions" value={JSON.stringify(row.proposalVersions)} />
+      <fieldset disabled={pending}>
+        <legend className="font-semibold text-[#1b3272]">Modifica decisione</legend>
+        {[
+          ...(approved && parts.length ? [["approved", "Approvato per le parti selezionate"]] : []),
+          ["pending", "Da approvare · riapri la proposta agli autorizzatori assegnati"],
+          ...(approved ? [["excluded", "Non approvato · escludi dalla lista da invitare"]] : []),
+        ].map(([value, label]) => (
+          <div key={value} className="mt-2 rounded-xl border border-slate-200">
+            <label className="flex cursor-pointer items-center gap-3 p-3 text-sm font-medium">
+              <input type="radio" name="decision" value={value} checked={decision === value}
+                onChange={() => setDecision(value)} />
+              {label}
+            </label>
+            {value === "approved" && decision === value && (
+              <div className="grid gap-2 px-4 pb-4 pl-9 text-sm sm:grid-cols-2">
+                {parts.map(part => (
+                  <label key={part.id} className="flex items-center gap-2">
+                    <input type="checkbox" name="approvedPart" value={part.id} checked={chosen.has(part.id)}
+                      onChange={() => {
+                        const next = new Set(chosen);
+                        if (!next.delete(part.id)) next.add(part.id);
+                        setChosen(next);
+                      }} />
+                    {part.title}
+                  </label>
+                ))}
+                {!chosen.size && <p className="text-red-700">Seleziona almeno una parte.</p>}
+              </div>
+            )}
+          </div>
+        ))}
+      </fieldset>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-slate-600">La modifica resta nello storico. Nessuna email verrà inviata.</p>
+        <button type="submit" disabled={pending || !decision || (decision === "approved" && (!chosen.size || !changed))}
+          className="rounded-xl bg-[#1b3272] px-4 py-2 text-sm font-semibold text-white disabled:opacity-40">
+          {pending ? "Salvataggio…" : "Salva decisione"}
+        </button>
+      </div>
+      <ActionMessage state={state} />
+    </form>
+  );
+}
+
 function InvitationBadges({ invitation }: { invitation: EventInvitationRecord }) {
   const hasRecordedResponse =
     invitation.invitation_status === "invited" &&
@@ -761,7 +853,7 @@ function SingleRemoveInvitationButton({ invitation }: { invitation: EventInvitat
     if (state.status === "error") window.alert(state.message);
   }, [router, state.message, state.status]);
 
-  if (invitation.invitation_status === "approved") return null;
+  if (canReview(invitation)) return null;
   const disabledTitle = invitation.has_sent_email
     ? "Non puoi rimuovere un contatto a cui è già stata inviata l'email di invito"
     : undefined;
@@ -834,6 +926,7 @@ function InvitationCard({
           </div>
           <input
             type="checkbox"
+            disabled={invitation.invitation_status === "not_approved"}
             checked={selected}
             onChange={() => onToggleInvitation(invitation.id)}
             aria-label={`Seleziona ${invitation.contact_name}`}
@@ -903,13 +996,13 @@ function InvitationCard({
         <button
           type="button"
           onClick={() =>
-            invitation.row_type === "invitation"
+            invitation.row_type === "invitation" || canReview(invitation) || invitation.decisionHistory?.length
               ? onOpenInvitation(invitation)
               : onOpenContact(invitation.contact)
           }
           className="rounded-lg bg-[#1b3272] px-3 py-2 text-sm font-semibold text-white hover:bg-[#263f86]"
         >
-          {invitation.row_type === "invitation" ? "Apri invito" : "Apri contatto"}
+          {invitation.row_type === "invitation" ? "Apri invito" : canReview(invitation) ? "Modifica decisione" : invitation.decisionHistory?.length ? "Storico decisioni" : "Apri contatto"}
         </button>
       </div>
     </article>
@@ -1063,7 +1156,7 @@ function InvitationsTable({
                   type="checkbox"
                   checked={allSelected}
                   onChange={onToggleAll}
-                  disabled={invitations.length === 0}
+                  disabled={invitations.every(row => row.invitation_status === "not_approved")}
                   aria-label="Seleziona tutti gli inviti mostrati"
                   className="h-4 w-4 accent-[#1b3272]"
                 />
@@ -1091,7 +1184,7 @@ function InvitationsTable({
               <tr
                 key={invitation.id}
                 onClick={() =>
-                  invitation.row_type === "invitation"
+                  invitation.row_type === "invitation" || canReview(invitation) || invitation.decisionHistory?.length
                     ? onOpenInvitation(invitation)
                     : onOpenContact(invitation.contact)
                 }
@@ -1102,6 +1195,7 @@ function InvitationsTable({
                 <td className="px-4 py-3" onClick={(event) => event.stopPropagation()}>
                   <input
                     type="checkbox"
+                    disabled={invitation.invitation_status === "not_approved"}
                     checked={selectedInvitationIds.has(invitation.id)}
                     onChange={() => onToggleInvitation(invitation.id)}
                     aria-label={`Seleziona ${invitation.contact_name}`}
@@ -1123,6 +1217,12 @@ function InvitationsTable({
                       {invitation.contact_name}
                     </button>
                   </div>
+                  {invitation.row_type === "proposal" && (canReview(invitation) || invitation.decisionHistory?.length) ? (
+                    <button type="button" className="mt-1 block text-xs font-semibold text-[#1b3272] underline"
+                      onClick={event => { event.stopPropagation(); onOpenInvitation(invitation); }}>
+                      {canReview(invitation) ? "Modifica decisione" : "Storico decisioni"}
+                    </button>
+                  ) : null}
                   {invitation.contact_email ? (
                     <div className="mt-1 text-xs text-slate-500">{invitation.contact_email}</div>
                   ) : null}
@@ -1259,6 +1359,7 @@ export function InvitationManagement({
   const [search, setSearch] = useState(pageSearch);
   const [exportGroup, setExportGroup] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [reviewMessage, setReviewMessage] = useState("");
   const listRef = useRef<HTMLDivElement>(null);
   const [responseFilter, setResponseFilter] = useState("all");
   const [attendanceFilter, setAttendanceFilter] = useState("all");
@@ -1359,12 +1460,13 @@ export function InvitationManagement({
 
   function applySummaryFilter(filter: Pick<SummaryFilter, "status" | "response">) {
     setSearch("");
+    setReviewMessage("");
     setStatusFilter(filter.status);
     setResponseFilter(filter.response);
     setAttendanceFilter("all");
     setFlagFilter("all");
     setSelectedInvitationIds(new Set());
-    if (filter.status === "approved") {
+    if (["approved", "not_approved", "pending_approval"].includes(filter.status)) {
       setPartFilter("");
       setExclusivePart(false);
       listRef.current?.scrollIntoView();
@@ -1409,6 +1511,7 @@ export function InvitationManagement({
     setSelectedInvitationIds((current) => {
       const next = new Set(current);
       for (const invitation of visibleInvitations) {
+        if (invitation.invitation_status === "not_approved") continue;
         if (allSelected) next.delete(invitation.id);
         else next.add(invitation.id);
       }
@@ -1489,7 +1592,7 @@ export function InvitationManagement({
       );
       return (
         (!term || haystack.includes(term)) &&
-        (statusFilter === "all" || invitation.invitation_status === statusFilter) &&
+        (statusFilter === "all" ? invitation.invitation_status !== "not_approved" : invitation.invitation_status === statusFilter) &&
         (responseFilter === "all" ||
           (responseFilter === "not_applicable"
             ? invitation.invitation_status !== "invited"
@@ -1610,6 +1713,12 @@ export function InvitationManagement({
         })}
       </section>
 
+      {summary.notApproved > 0 && (
+        <button type="button" onClick={() => applySummaryFilter({ status: "not_approved", response: "all" })}
+          className="text-sm font-semibold text-slate-700 underline">
+          Mostra non approvati ({summary.notApproved})
+        </button>
+      )}
       {summary.approved > 0 && (
         <p className="text-sm text-emerald-900">
           <button type="button" className="font-semibold underline"
@@ -1865,6 +1974,7 @@ export function InvitationManagement({
               <option value="all">Tutti gli stati</option>
               <option value="pending_approval">Da approvare</option>
               <option value="approved">Approvato</option>
+              <option value="not_approved">Non approvato</option>
               <option value="draft">Bozza</option>
               <option value="proposed">Proposto</option>
               <option value="selected">Da invitare</option>
@@ -1907,6 +2017,7 @@ export function InvitationManagement({
               <option value="unflagged">Escludi da seguire</option>
             </select>
           </div>
+          {reviewMessage && <p role="status" className="mt-3 text-sm text-emerald-800">{reviewMessage}</p>}
           {filteredApprovals.length > 0 && (
             <form action={approvalAction} className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-200 pt-4 text-sm">
               <input type="hidden" name="eventId" value={eventId} />
@@ -2155,7 +2266,7 @@ export function InvitationManagement({
           className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-950/40 px-4 py-8"
           role="dialog"
           aria-modal="true"
-          aria-label="Dettaglio invito"
+          aria-label={selectedInvitation.row_type === "proposal" ? "Decisione sulla proposta" : "Dettaglio invito"}
           onClick={() => setSelectedInvitationId(null)}
         >
           <div
@@ -2198,10 +2309,19 @@ export function InvitationManagement({
               </button>
             </div>
             <div className="px-5 py-5">
-              {parts.length > 0 ? <CompositeInvitationEditor key={`${selectedInvitation.id}:${JSON.stringify(selectedInvitation.part_responses)}`} invitation={selectedInvitation} parts={parts} /> : <InvitationEditor
+              {selectedInvitation.row_type === "proposal" ? (
+                canReview(selectedInvitation) && <ReviewProposal key={selectedInvitation.id} row={selectedInvitation}
+                  parts={parts} onSaved={decision => {
+                    setSelectedInvitationId(null);
+                    const status = decision === "pending" ? "pending_approval" : decision === "excluded" ? "not_approved" : "approved";
+                    applySummaryFilter({ status, response: "all" });
+                    setReviewMessage(`${selectedInvitation.contact_name} · ${INVITATION_STATUS_LABELS[status]}. Nessuna email inviata.`);
+                  }} />
+              ) : parts.length > 0 ? <CompositeInvitationEditor key={`${selectedInvitation.id}:${JSON.stringify(selectedInvitation.part_responses)}`} invitation={selectedInvitation} parts={parts} /> : <InvitationEditor
                 key={`${selectedInvitation.id}:${selectedInvitation.invitation_status}:${selectedInvitation.response_status}:${selectedInvitation.attendance_status}:${selectedInvitation.attention_flag}:${selectedInvitation.attention_note ?? ""}:${selectedInvitation.response_note ?? ""}:${selectedInvitation.companion_count}:${selectedInvitation.companion_names ?? ""}:${selectedInvitation.delegate_email ?? ""}:${selectedInvitation.delegate_role ?? ""}:${selectedInvitation.notes ?? ""}`}
                 invitation={selectedInvitation}
               />}
+              <DecisionHistory row={selectedInvitation} />
             </div>
           </div>
         </div>

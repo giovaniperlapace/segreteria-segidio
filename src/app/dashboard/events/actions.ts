@@ -5,7 +5,6 @@ import { revalidatePath } from "next/cache";
 import { sendTransactionalEmail } from "@/lib/email/postmark";
 import { AUTHORIZER_DB_ROLE, requireManager } from "@/lib/auth/profile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { fetchAllSupabaseRows } from "@/lib/supabase/fetch-all";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import type { ArchiveActionState } from "../archive-actions";
 
@@ -467,11 +466,42 @@ export async function bulkCreateProposalsAction(
   }
 }
 
+export async function reviseProposalAction(
+  _previousState: ArchiveActionState,
+  formData: FormData,
+): Promise<ArchiveActionState> {
+  await requireManager();
+  const eventId = numberField(formData, "eventId");
+  const contactId = numberField(formData, "contactId");
+  const status = text(formData, "decision");
+  if (!eventId || !contactId || !["approved", "pending", "excluded"].includes(status)) {
+    return { status: "error", message: "Proposta non valida." };
+  }
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("revise_event_proposal", {
+      p_event: eventId, p_contact: contactId, p_status: status,
+      p_versions: JSON.parse(text(formData, "versions")),
+      p_parts: formData.getAll("approvedPart"),
+    });
+    if (error) return { status: "error", message: error.message === "INVALID_PARTS"
+      ? "Seleziona almeno una parte valida."
+      : "Impossibile aggiornare la proposta. Ricarica la pagina e verifica la decisione attuale." };
+    for (const path of ["/dashboard", "/dashboard/events", "/dashboard/proposals",
+      `/dashboard/events/${eventId}`, `/dashboard/events/${eventId}/build`, `/dashboard/proposals/${eventId}`]) {
+      revalidatePath(path);
+    }
+    return { status: "success", message: "Decisione aggiornata. Nessuna email inviata." };
+  } catch (error) {
+    return { status: "error", message: friendlyError(error) };
+  }
+}
+
 export async function addApprovedProposalsAction(
   _previousState: ArchiveActionState,
   formData: FormData,
 ): Promise<ArchiveActionState> {
-  const profile = await requireManager();
+  await requireManager();
   const eventId = numberField(formData, "eventId");
 
   const allApproved = text(formData, "allApproved") === "true";
@@ -486,47 +516,13 @@ export async function addApprovedProposalsAction(
   try {
     const supabase = await createSupabaseServerClient();
     const partResponses = await selectedPartsForInvitation(eventId, formData);
-    const approved = await fetchAllSupabaseRows(() => supabase
-      .from("current_invitation_proposals")
-      .select("contact_id,part_decisions,contacts!inner(id)")
-      .is("contacts.deleted_at", null)
-      .eq("event_id", eventId)
-      .eq("status", "approved")
-      .order("id"));
-
-    const allowed = new Map<number, Set<string>>();
-    for (const row of approved) {
-      const id = Number(row.contact_id);
-      if (!allApproved && !selected.has(id)) continue;
-      const ids = allowed.get(id) ?? new Set<string>();
-      for (const part of partResponses) {
-        if (!row.part_decisions || row.part_decisions[part.id] === true) ids.add(part.id);
-      }
-      allowed.set(id, ids);
+    const { data: inserted, error } = await supabase.rpc("convert_event_approvals", {
+      p_event: eventId, p_contacts: allApproved ? null : [...selected],
+      p_parts: partResponses.map(part => part.id),
+    });
+    if (error?.message === "STALE_PROPOSALS") {
+      return { status: "error", message: "Verifica le approvazioni e le parti selezionate. Aggiorna la lista e riprova." };
     }
-    const contactIds = [...allowed.keys()].filter(id => !partResponses.length || allowed.get(id)?.size);
-    if (!allApproved && contactIds.length !== selected.size) {
-      return { status: "error", message: "Le approvazioni sono cambiate. Aggiorna la lista e riprova." };
-    }
-    if (contactIds.length === 0) {
-      return { status: "error", message: "Non ci sono proposte approvate per la selezione corrente." };
-    }
-
-    const { data: inserted, error } = await supabase.from("event_invitations").upsert(
-      contactIds.map((contactId) => ({
-        event_id: eventId,
-        part_responses: partResponses.filter(part => allowed.get(contactId)?.has(part.id)),
-        contact_id: contactId,
-        invitation_status: "selected",
-        response_status: "no_response",
-        attendance_status: "unknown",
-        selected_by_profile_id: profile.id,
-        invitation_status_updated_at: new Date().toISOString(),
-        invitation_status_updated_by_profile_id: profile.id,
-        updated_by_profile_id: profile.id,
-      })),
-      { onConflict: "event_id,contact_id", ignoreDuplicates: true },
-    ).select("id");
     if (error) throw error;
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/events");
@@ -534,8 +530,8 @@ export async function addApprovedProposalsAction(
     revalidatePath(`/dashboard/events/${eventId}/build`);
     return {
       status: "success",
-      message: inserted.length
-        ? `${inserted.length === 1 ? "1 persona spostata" : `${inserted.length} persone spostate`} in “Da invitare”. Nessuna email inviata.`
+      message: inserted
+        ? `${inserted === 1 ? "1 persona spostata" : `${inserted} persone spostate`} in “Da invitare”. Nessuna email inviata.`
         : "I nominativi sono già nella lista degli inviti.",
     };
   } catch (error) {

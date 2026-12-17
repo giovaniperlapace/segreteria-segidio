@@ -269,7 +269,7 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
     fetchAllSupabaseRows(() => supabase
       .from("current_invitation_proposals")
       .select(
-        `id,event_id,contact_id,authorizer_profile_id,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
+        `id,event_id,contact_id,authorizer_profile_id,decided_by_profile_id,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
       )
       .eq("event_id", eventId)
       .in("status", ["pending", "approved"]).order("id")),
@@ -389,7 +389,7 @@ export async function loadEventForExport(supabase: SupabaseClient, eventId: numb
     contactName: contactDisplayName(proposal.contact),
     contactDetail: [proposal.contact.institutional_role, proposal.contact.institution].filter(Boolean).join(" - "),
     contactEmail: proposal.contact.email ?? proposal.contact.email_2 ?? null,
-    invitationStatus: proposal.status,
+    invitationStatus: proposal.status === "approved" ? "approved" : "pending_approval",
     authorizedParts: proposal.authorized,
     responseStatus: "no_response",
     attendanceStatus: "unknown",

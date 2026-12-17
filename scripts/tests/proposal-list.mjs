@@ -4,7 +4,7 @@ import ts from "typescript";
 
 const source = readFileSync(new URL("../../src/lib/invitations/proposal-list.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } });
-const { approvalReferencesByContact, groupOpenProposals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const { approvalReferencesByContact, decisionHistory, groupOpenProposals } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
 const parts = [{ id: "a", title: "Messa" }, { id: "b", title: "Ricevimento" }];
 const pending = { id: 1, contact_id: 1, status: "pending", authorizer: { full_name: "A" } };
 const approved = { ...pending, id: 2, status: "approved", part_decisions: { a: true, b: false } };
@@ -28,5 +28,15 @@ const attribution = approvalReferencesByContact([
 ], parts);
 assert.deepEqual(attribution.get(1), ["A ✓ · Messa"]);
 assert.equal(attribution.has(2), false);
-assert.deepEqual(attribution.get(3), ["Approvazione registrata dal manager"]);
+assert.deepEqual(attribution.get(3), ["Approvazione registrata dal manager · Messa"]);
 console.log("Proposal visibility, authorized parts and attribution after conversion passed");
+
+assert.equal(groupOpenProposals([{...pending, status: "excluded"}], new Set(), parts, true)[0].status, "not_approved");
+const entries = decisionHistory([
+  { contact_id: 1, actor: "B", decision: "approved", choices: {a:true,b:true}, by_authorizer: false },
+  { contact_id: 1, actor: "A", decision: "approved", choices: {a:true,b:false}, by_authorizer: true },
+], parts).get(1);
+assert.deepEqual(entries.map(row => [row.who, row.outcome]), [
+  ["B (manager)", "Approvato · Messa · Ricevimento"],
+  ["A (autorizzatore)", "Approvato · Messa"],
+]);

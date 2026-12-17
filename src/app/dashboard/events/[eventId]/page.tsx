@@ -1,4 +1,4 @@
-import { approvalReferencesByContact, groupOpenProposals } from "@/lib/invitations/proposal-list";
+import { approvalReferencesByContact, decisionHistory, groupOpenProposals, type ProposalDecision } from "@/lib/invitations/proposal-list";
 // Allow bounded Postmark batches with attachments to finish on Vercel.
 export const maxDuration = 300;
 
@@ -7,6 +7,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireManager } from "@/lib/auth/profile";
 import { fetchAllSupabaseRows, fetchSupabaseRowsForIds } from "@/lib/supabase/fetch-all";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { CONTACT_COLUMNS } from "../../contacts/contact-data";
 import type { ContactRecord } from "../../contacts/contact-management";
@@ -62,6 +63,7 @@ export default async function EventDetailPage({
   const resolvedSearchParams = (await searchParams) ?? {};
   const search = sanitizeSearchTerm(paramValue(resolvedSearchParams, "q"));
   const supabase = createSupabaseServiceClient();
+  const manager = await createSupabaseServerClient();
 
   const { data: event, error: eventError } = await supabase
     .from("events")
@@ -92,6 +94,7 @@ export default async function EventDetailPage({
     invitations,
     allInvitedContacts,
     proposalsResult,
+    decisionRows,
     groupsResult,
     referencesResult,
     languagesResult,
@@ -107,11 +110,13 @@ export default async function EventDetailPage({
       fetchAllSupabaseRows(() => supabase
         .from("current_invitation_proposals")
         .select(
-          `id,event_id,contact_id,authorizer_profile_id,decided_by_profile_id,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
+          `id,event_id,contact_id,authorizer_profile_id,decided_by_profile_id,updated_at,status,part_decisions,manager_note,contacts!inner(${CONTACT_COLUMNS}),authorizer:profiles!authorizer_profile_id(full_name)`,
         )
         .eq("event_id", eventId)
         .is("contacts.deleted_at", null)
-        .in("status", ["pending", "approved"]).order("id")),
+        .order("id")),
+      fetchAllSupabaseRows(() => manager.rpc("event_proposal_history", { p_event: eventId })
+        .order("changed_at", { ascending: false }).order("log_id", { ascending: false })),
       supabase.from("groups").select("id,name,active").order("active", { ascending: false }).order("name"),
       supabase
         .from("internal_references")
@@ -349,7 +354,17 @@ export default async function EventDetailPage({
     });
   }
 
+  const history = decisionHistory(decisionRows as ProposalDecision[], event.parts);
   const approvals = approvalReferencesByContact(proposalsResult, event.parts);
+  for (const id of approvals.keys()) {
+    const entries = history.get(id);
+    if (!entries?.length || entries[0].authorizer) continue;
+    const original = entries.find(entry => entry.authorizer);
+    approvals.set(id, [
+      ...(original ? [`Decisione iniziale di ${original.authorizer}`] : []),
+      `${entries[0].who} · ${entries[0].outcome}`,
+    ]);
+  }
   const invitationRows = (invitations ?? []).map((invitation) => {
     const contact = Array.isArray(invitation.contacts) ? invitation.contacts[0] : invitation.contacts;
     const contactRecord = contactRecordsById.get(Number(invitation.contact_id));
@@ -396,12 +411,13 @@ export default async function EventDetailPage({
       contact_detail: [contact?.institutional_role, contact?.institution].filter(Boolean).join(" · "),
       contact_email: contact?.email ?? contact?.email_2 ?? null,
       approval_references: approvals.get(Number(invitation.contact_id)) ?? [],
+      decisionHistory: history.get(Number(invitation.contact_id)),
       proposal_ids: [],
       contact: contactRecord,
     };
   }) as EventInvitationRecord[];
 
-  const proposals = groupOpenProposals(proposalsResult, invitedIdsFromQuery, event.parts);
+  const proposals = groupOpenProposals(proposalsResult, invitedIdsFromQuery, event.parts, true);
   const proposalRows = proposals.map(proposal => {
     const { contactId } = proposal;
     const contact = contactRecordsById.get(contactId);
@@ -441,7 +457,11 @@ export default async function EventDetailPage({
       contact_name: contactName(contact),
       contact_detail: [contact.institutional_role, contact.institution].filter(Boolean).join(" · "),
       contact_email: contact.email ?? contact.email_2 ?? null,
-      approval_references: proposal.references,
+      decisionHistory: history.get(contactId),
+      proposalVersions: Object.fromEntries(proposal.group.map(row => [row.id, row.updated_at])),
+      approval_references: proposal.status === "pending_approval" ? proposal.references
+        : proposal.status === "not_approved" ? [history.get(contactId)?.[0]?.who ?? "Non approvato"]
+        : approvals.get(contactId) ?? proposal.references,
       proposal_ids: proposal.ids,
       contact,
     };
@@ -510,7 +530,8 @@ export default async function EventDetailPage({
           pageSearch={search}
           invitations={eventRows}
           summary={{
-            total: Number(responseCounts.total_count) + proposals.length,
+            total: Number(responseCounts.total_count) + proposals.filter(row => row.status !== "not_approved").length,
+            notApproved: proposals.filter(row => row.status === "not_approved").length,
             pendingApproval: proposals.filter(row => row.status === "pending_approval").length,
             approved: proposals.filter(row => row.status === "approved").length,
             selected: Number(responseCounts.selected_count),
